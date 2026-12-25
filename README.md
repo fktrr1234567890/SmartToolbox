@@ -24,17 +24,27 @@ SmartToolbox/
 │   ├── splash.py             启动页（tkinter 画出图标 + 那行字）
 │   ├── permissions.py        权限页（扫五项权限 + 跳真实系统设置）
 │   └── main.py               入口示例：启动页 2 秒 → 权限 → 主窗口
-└── mobile/app/src/main/
-    ├── AndroidManifest.xml   启动页当桌面入口
-    ├── java/.../SplashActivity.kt
-    ├── java/.../PermissionActivity.kt   权限页：扫描 + 要权限
-    └── res/
-        ├── drawable/ic_launcher_foreground.xml   矢量工具箱（纯 path）
-        ├── mipmap-anydpi-v26/ic_launcher.xml     自适应图标
-        ├── layout/activity_splash.xml            启动页布局
-        ├── layout/activity_permission.xml        权限页布局
-        ├── layout/item_permission.xml            权限页每一行
-        └── values/styles.xml                     SplashTheme 主题
+└── mobile/                   安卓工程（Gradle + Kotlin，能直接出 apk）
+    ├── settings.gradle.kts     工程入口，include(":app")
+    ├── build.gradle.kts        插件版本（AGP 8.5.2 / Kotlin 1.9.24）
+    ├── gradle.properties
+    └── app/
+        ├── build.gradle.kts    包名、SDK 版本、签名都在这里
+        ├── proguard-rules.pro
+        └── src/main/
+            ├── AndroidManifest.xml   启动页当桌面入口
+            ├── java/com/smarttoolbox/app/
+            │   ├── SplashActivity.kt       2 秒启动页
+            │   ├── PermissionActivity.kt   权限页：扫描 + 要权限
+            │   └── MainActivity.kt         主界面占位
+            └── res/
+                ├── drawable/ic_launcher_foreground.xml   矢量工具箱（纯 path）
+                ├── mipmap-anydpi-v26/ic_launcher.xml     自适应图标（8.0+）
+                ├── mipmap-anydpi/ic_launcher.xml         低版本兜底（矢量叠图）
+                ├── layout/activity_splash.xml            启动页布局
+                ├── layout/activity_permission.xml        权限页布局
+                ├── layout/item_permission.xml            权限页每一行
+                └── values/styles.xml                     SplashTheme 主题
 ```
 
 ## 启动页（约 2 秒）
@@ -87,6 +97,18 @@ build-pc/
 build-mobile/
 └── packages/mobile/    手机端打包产物
 ```
+
+## 编译（手机端出包）
+
+```bash
+cd mobile
+gradle assembleDebug     # app/build/outputs/apk/debug/app-debug.apk
+gradle assembleRelease   # app/build/outputs/apk/release/app-release.apk
+```
+
+需要 JDK 17 + Android SDK（platform 34、build-tools 34.0.0）。推 `main` 时 `.github/workflows/android-build.yml` 会自动编一遍；打 `mobile-v*` 的 tag 会再把 apk 发成 Release 并同步进 `build-mobile` 分支的 `packages/mobile/`。
+
+电脑端是纯 Python，不用编：`python3 pc/main.py` 直接跑，要 exe 就 `pyinstaller --onefile --icon pc/assets/icon/SmartToolbox.ico pc/main.py`。
 
 ## 约定
 
