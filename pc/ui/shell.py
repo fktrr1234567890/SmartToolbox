@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""电脑端主界面外壳：四个板块 + 底部毛玻璃欄 + 左侧抽屉。
+"""电脑端主界面外壳：四个板块 + 底部毛玻璃栏 + 左侧抽屉。
 
 界面是 render.py 用 PIL 画好的整图，这里只负责把图贴到 Canvas 上、处理点击、切板块。
 跟手机端 MainActivity 的分工一样：壳子管切换，页面自己画自己。
@@ -15,19 +15,14 @@ from . import render
 from . import theme as T
 from .link_panel import LinkPanel
 
-# 首页那几个能用的按钮 → 打开面板的哪个页
+# 首页只有一张「功能面板」卡 → 打开面板的第一个页签（里面再切）
 FEATURE_TABS = {
-    "feat:pair": 0,
-    "feat:transfer": 1,
-    "feat:conv": 1,
-    "feat:screen": 2,
-    "feat:remote": 3,
-    "feat:log": 4,
+    "feat:panel": 0,
 }
 
 WIDTH = 860
 HEIGHT = 700
-DENSITY = 1.4          # 1.4 倍：860px 宽约等于 614dp，按钮排三列
+DENSITY = 1.4          # 1.4 倍：860px 宽约等于 614dp
 
 
 class Shell(object):
@@ -73,7 +68,6 @@ class Shell(object):
     def _on_resize(self, event):
         if event.widget is not self.root:
             return
-        # 拖窗口的时候别每次都重画，停一下再画
         if getattr(self, "_resize_job", None):
             self.root.after_cancel(self._resize_job)
         self._resize_job = self.root.after(120, self.redraw)
