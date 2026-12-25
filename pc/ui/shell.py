@@ -10,6 +10,9 @@ import tkinter as tk
 import base64
 import io
 import os
+import subprocess
+import sys
+import webbrowser
 
 from . import render
 from . import theme as T
@@ -19,6 +22,10 @@ from .link_panel import LinkPanel
 FEATURE_TABS = {
     "feat:panel": 0,
 }
+
+# 「音为有你」两边仓库（电脑端 / 手机端）
+SOUND_PC = "https://github.com/fktrr1234567890/Sound-for-you-PC"
+SOUND_MOBILE = "https://github.com/fktrr1234567890/Sound-for-you-Mobile"
 
 WIDTH = 860
 HEIGHT = 700
@@ -84,11 +91,13 @@ class Shell(object):
         if name == "drawer":
             self.open_drawer()
         elif name.startswith("tab"):
-            idx = int(name[3:])
-            self.page = idx
+            self.page = int(name[3:])
             self.drawer_open = False
             self.drawer_shift = 0.0
             self.redraw()
+        elif name == "row:sound":
+            self.close_drawer()
+            self.open_sound()
         elif name.startswith("row"):
             self.close_drawer()      # 抽屉条目：都还是占位，点了就收起来
         elif name.startswith("feat:"):
@@ -103,6 +112,21 @@ class Shell(object):
             self._link.lift()
             return
         self._link = LinkPanel(self.root, self.store_dir, start_tab=tab)
+
+    # ---------- 音为有你 ----------
+    def open_sound(self):
+        """电脑上装的是 Sound for you 就用它打开，没装就开仓库页"""
+        for exe in ("SoundForYou.exe", "SoundForYou", "sound-for-you"):
+            try:
+                subprocess.Popen([exe], cwd=os.path.expanduser("~"))
+                return
+            except Exception:
+                pass
+        url = SOUND_PC if sys.platform.startswith("win") else SOUND_MOBILE
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
 
     def _flash(self):
         self.cv.create_rectangle(0, 0, WIDTH, HEIGHT, outline="#C8332B", width=3)

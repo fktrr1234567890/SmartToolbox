@@ -18,6 +18,9 @@ HOME_ENTRIES = [
     ("功能面板", "feat:panel"),
 ]
 
+# 抽屉里的条目：第一条是真的（音为有你），其余还是占位
+DRAWER_ROWS = [("音为有你", "row:sound")] + [(TODO, None)] * 3
+
 PAGES = [
     # key, 标题, 说明, 提示, 条目, 有没有抽屉入口
     ("home", "首页", "智能工具箱 · 让功能变为免费",
@@ -216,7 +219,7 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
                  cv.px(3), fill="#FFFFFF")
 
         cv.text((px0 + bs + cv.px(12), cv.px(46)), "智能工具箱", cv.px(19), T.TEXT, bold=True)
-        cv.text((px0 + bs + cv.px(12), cv.px(70)), "v1.0.3 · 面板版", cv.px(11), T.SUB)
+        cv.text((px0 + bs + cv.px(12), cv.px(70)), "v0.1.0 · 面板版", cv.px(11), T.SUB)
         cv.line(px0, cv.px(94), off + pw - pad, cv.px(94), T.STROKE, cv.px(1))
 
         cv.text((px0, cv.px(114)), "全部功能", cv.px(11), "#7C89A0", bold=True, spacing=cv.px(1.4))
@@ -225,18 +228,19 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
         gap2 = cv.px(10)
         card_h = cv.px(110)
         card_top = h - cv.px(40) - card_h
-        rows = max(1, min(4, int((card_top - cv.px(16) - y) // (row_h + gap2))))
+        rows = max(1, min(len(DRAWER_ROWS), int((card_top - cv.px(16) - y) // (row_h + gap2))))
         for i in range(rows):
+            label, target = DRAWER_ROWS[i]
             box = (px0, y, off + pw - pad, y + row_h)
             cv.round(box, cv.px(14), fill=T.CARD, outline=T.STROKE, width=cv.px(1))
             cv.round((box[0] + cv.px(17), box[1] + row_h / 2 - cv.px(3),
                       box[0] + cv.px(23), box[1] + row_h / 2 + cv.px(3)), cv.px(3), fill=T.ACCENT)
-            cv.text((box[0] + cv.px(34), box[1] + row_h / 2), "未完成",
-                    cv.px(14), T.TEXT, bold=True, anchor="lm")
+            cv.text((box[0] + cv.px(34), box[1] + row_h / 2), label,
+                    cv.px(14), T.TEXT if target else T.SUB, bold=True, anchor="lm")
             ax, ay = box[2] - cv.px(22), box[1] + row_h / 2
             cv.line(ax - cv.px(4), ay - cv.px(5), ax + cv.px(1.5), ay, T.SUB, cv.px(1.8))
             cv.line(ax + cv.px(1.5), ay, ax - cv.px(4), ay + cv.px(5), T.SUB, cv.px(1.8))
-            hits.append(("row%d" % i, box))
+            hits.append((target or ("row%d" % i), box))
             y += row_h + gap2
 
         if card_top > y + cv.px(6):
@@ -244,9 +248,9 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
             cv.round(card, cv.px(16), fill=T.CARD, outline=T.STROKE, width=cv.px(1))
             cv.text((card[0] + cv.px(16), card[1] + cv.px(24)), "让功能变为免费",
                     cv.px(13), T.TEXT, bold=True)
-            cv.text((card[0] + cv.px(16), card[1] + cv.px(46)), "互传、投屏、遥控已经能用，",
+            cv.text((card[0] + cv.px(16), card[1] + cv.px(46)), "互传、投屏、遥控、超级下载都接上了，",
                     cv.px(11), T.SUB)
-            cv.text((card[0] + cv.px(16), card[1] + cv.px(64)), "超级下载也接上了。", cv.px(11), T.SUB)
+            cv.text((card[0] + cv.px(16), card[1] + cv.px(64)), "「音为有你」在抽屉第一条。", cv.px(11), T.SUB)
 
     return img, hits
 
