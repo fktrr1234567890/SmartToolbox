@@ -10,6 +10,23 @@ mobile/app/src/main/res/mipmap-xhdpi/
 mobile/app/src/main/res/mipmap-xxhdpi/
 mobile/app/src/main/res/mipmap-xxxhdpi/
 
+# 安卓构建产物 / Gradle 缓存
+mobile/app/build/
+mobile/build/
+mobile/.gradle/
+mobile/local.properties
+mobile/gradle/wrapper/gradle-wrapper.jar
+*.apk
+*.aab
+.gradle/
+build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
 # 系统 / 缓存
 .DS_Store
 Thumbs.db
