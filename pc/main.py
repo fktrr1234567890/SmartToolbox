@@ -6,29 +6,27 @@
 """
 
 import tkinter as tk
-import tkinter.font as tkfont
 
-from splash import show_then
+from splash import show_then, pick_font_family
 
 BG = "#0E1422"
 TEXT = "#E9EDF4"
 
 
 def _font(root, size):
-    for fam in ("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
-                "Source Han Sans SC", "Noto Sans CJK SC", "SimHei", "TkDefaultFont"):
-        if fam in set(tkfont.families(root)):
-            return (fam, size)
-    return ("TkDefaultFont", size)
+    return (pick_font_family(root, size), size)
 
 
 def build_main_window(root):
-    """启动页结束后来到这里，root 就是主窗口，直接往里搭内容"""
+    """启动页结束后来这里，root 就是同一个窗口，直接往里搭内容"""
     root.title("智能工具箱")
     root.geometry("760x520")
     root.configure(bg=BG)
-    tk.Label(root, text="主界面（这里放你的功能）", fg=TEXT, bg=BG,
-             font=_font(root, 16)).pack(expand=True)
+    w, h = 760, 520
+    cv = tk.Canvas(root, width=w, height=h, bg=BG, highlightthickness=0)
+    cv.pack(fill="both", expand=True)
+    cv.create_text(w // 2, h // 2, text="主界面（这里放你的功能）",
+                   fill=TEXT, font=_font(root, 16))
 
 
 if __name__ == "__main__":
