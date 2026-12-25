@@ -5,17 +5,21 @@
 - 技术栈：待定
 - 打包产物：请到 `build-mobile` 分支的 `packages/mobile/` 目录取
 
-## 应用图标
+## 应用图标（矢量，不用位图）
 
-| 文件 | 用途 |
+| 文件 | 作用 |
 | --- | --- |
-| `assets/icon/mipmap-mdpi/ic_launcher.png` | 48px，低密度屏 |
-| `assets/icon/mipmap-hdpi/ic_launcher.png` | 72px |
-| `assets/icon/mipmap-xhdpi/ic_launcher.png` | 96px |
-| `assets/icon/mipmap-xxhdpi/ic_launcher.png` | 144px |
-| `assets/icon/mipmap-xxxhdpi/ic_launcher.png` | 192px，主流手机实际用的就是这档 |
-| `assets/icon/ic_launcher-playstore.png` | 512px，应用商店 / 分享图 |
+| `app/src/main/res/drawable/ic_launcher_foreground.xml` | 工具箱前景，纯 VectorDrawable（path 拼的，无 png） |
+| `app/src/main/res/drawable/ic_launcher_background.xml` | 深蓝竖向渐变底 |
+| `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` | 自适应图标，前景 + 背景叠起来 |
+| `app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml` | 圆形桌面同款 |
 
-安卓工程把这几个 `mipmap-*` 目录拷进 `app/src/main/res/`，`@mipmap/ic_launcher` 就能直接引用。
+`AndroidManifest.xml` 里写 `android:icon="@mipmap/ic_launcher"`，Android 8.0+ 直接生效，不依赖任何位图。
 
-图标源在仓库根目录 `icons/icon-source.svg`，改完从它重新导出这几档即可。
+Android 7 及以下需要位图兜底：
+
+```bash
+python3 icons/make_icon.py --deploy
+```
+
+会自动生成 `mobile/assets/icon/mipmap-mdpi…xxxhdpi/ic_launcher.png`（48/72/96/144/192），拷进 `app/src/main/res/` 即可。

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 智能工具箱图标前景：一只摆着的红色铁皮工具箱（纯矢量，无位图） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <!-- 提手 -->
+    <path
+        android:pathData="M374,492 L374,412 A138,112 0 0 1 650,412 L650,492"
+        android:strokeColor="#21242C"
+        android:strokeWidth="36"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M392,420 A120,96 0 0 1 620,404"
+        android:strokeColor="#565C68"
+        android:strokeWidth="9"
+        android:strokeAlpha="0.85"
+        android:strokeLineCap="round" />
+
+    <!-- 箱身 -->
+    <path
+        android:pathData="M286,572 H738 A20,20 0 0 1 758,592 V758 A20,20 0 0 1 738,778 H286 A20,20 0 0 1 266,758 V592 A20,20 0 0 1 286,572 Z"
+        android:fillColor="#C8332B" />
+    <!-- 箱身底部暗边 -->
+    <path
+        android:pathData="M266,748 H758 V762 A16,16 0 0 1 742,778 H282 A16,16 0 0 1 266,762 Z"
+        android:fillColor="#7E1A16" />
+
+    <!-- 箱盖 -->
+    <path
+        android:pathData="M260,470 H764 A20,20 0 0 1 784,490 V568 A20,20 0 0 1 764,588 H260 A20,20 0 0 1 240,568 V490 A20,20 0 0 1 260,470 Z"
+        android:fillColor="#E0453A" />
+    <!-- 盖顶亮条 -->
+    <path
+        android:pathData="M262,482 H762 V496 H262 Z"
+        android:fillColor="#FFB2A0"
+        android:fillAlpha="0.82" />
+    <!-- 盖身分缝 -->
+    <path
+        android:pathData="M240,580 H784 V592 H240 Z"
+        android:fillColor="#701412" />
+
+    <!-- 左侧扣具 -->
+    <path
+        android:pathData="M285,552 H315 A8,8 0 0 1 323,560 V596 A8,8 0 0 1 315,604 H285 A8,8 0 0 1 277,596 V560 A8,8 0 0 1 285,552 Z"
+        android:fillColor="#C6CCD6" />
+    <path
+        android:pathData="M277,552 H323 V568 H277 Z"
+        android:fillColor="#EEF2F8" />
+    <path
+        android:pathData="M287,572 H313 V584 H287 Z"
+        android:fillColor="#5A606C" />
+
+    <!-- 右侧扣具 -->
+    <path
+        android:pathData="M709,552 H739 A8,8 0 0 1 747,560 V596 A8,8 0 0 1 739,604 H709 A8,8 0 0 1 701,596 V560 A8,8 0 0 1 709,552 Z"
+        android:fillColor="#C6CCD6" />
+    <path
+        android:pathData="M701,552 H747 V568 H701 Z"
+        android:fillColor="#EEF2F8" />
+    <path
+        android:pathData="M711,572 H737 V584 H711 Z"
+        android:fillColor="#5A606C" />
+
+    <!-- 中央锁扣 -->
+    <path
+        android:pathData="M476,540 H548 A12,12 0 0 1 560,552 V610 A12,12 0 0 1 548,622 H476 A12,12 0 0 1 464,610 V552 A12,12 0 0 1 476,540 Z"
+        android:fillColor="#D7DCE4" />
+    <path
+        android:pathData="M476,540 H548 A12,12 0 0 1 560,552 V566 H464 V552 A12,12 0 0 1 476,540 Z"
+        android:fillColor="#ECF0F5" />
+    <!-- 锁眼 -->
+    <path
+        android:pathData="M512,566 A15,15 0 1 0 512,596 A15,15 0 1 0 512,566 Z"
+        android:fillColor="#3A3E46" />
+    <path
+        android:pathData="M505,588 H519 L523,610 H501 Z"
+        android:fillColor="#3A3E46" />
+
+    <!-- 箱脚 -->
+    <path
+        android:pathData="M300,772 H364 A8,8 0 0 1 372,780 V784 A8,8 0 0 1 364,792 H300 A8,8 0 0 1 292,784 V780 A8,8 0 0 1 300,772 Z"
+        android:fillColor="#262830" />
+    <path
+        android:pathData="M660,772 H724 A8,8 0 0 1 732,780 V784 A8,8 0 0 1 724,792 H660 A8,8 0 0 1 652,784 V780 A8,8 0 0 1 660,772 Z"
+        android:fillColor="#262830" />
+</vector>

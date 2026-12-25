@@ -1,5 +1,14 @@
-# 生成过程中的中间产物
+# 构建中间物（图标生成产物）
 icons/out/
+assets/icon/
+pc/assets/icon/*.png
+pc/assets/icon/*.ico
+mobile/assets/icon/
+mobile/app/src/main/res/mipmap-mdpi/
+mobile/app/src/main/res/mipmap-hdpi/
+mobile/app/src/main/res/mipmap-xhdpi/
+mobile/app/src/main/res/mipmap-xxhdpi/
+mobile/app/src/main/res/mipmap-xxxhdpi/
 
 # 系统 / 缓存
 .DS_Store
