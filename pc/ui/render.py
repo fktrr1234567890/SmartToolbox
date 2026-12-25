@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""把界面画成图：深蓝底 + 标题 + 「未完成」按钮网格 + 底部毛玻璃栏 + 侧边抽屉。
+"""把界面画成图：深蓝底 + 标题 + 按钮网格 + 底部毛玻璃欄 + 侧边抽屉。
 
 手机端是 Kotlin 在 Canvas 上一笔一笔画的，电脑端这边用同几何、同配色在 PIL 上画，
-好处是底部栏能做真的模糊（把身后的内容糊掉再叠白色），效果和手机一致。
+好处是底部欄能做真的模糊（把身后的内容糊掉再叠白色），效果和手机一致。
 所有坐标都用 dp 写，乘以 density 得到像素。
 """
 
@@ -71,12 +71,28 @@ class Canvas(object):
 
 
 # ---------------- 板块 ----------------
+# 条目：(显示的字, 点了干什么)。name 为 None 就是还没做的占位按钮，字固定「未完成」。
+TODO = "未完成"
+
+HOME_ENTRIES = [
+    ("传文件", "feat:transfer"),
+    ("投屏", "feat:screen"),
+    ("遥控", "feat:remote"),
+    ("绑定设备", "feat:pair"),
+    ("格式转换", "feat:conv"),
+    ("连接记录", "feat:log"),
+]
+
 PAGES = [
-    # key, 标题, 说明, 提示, 按钮数, 有没有抽屉入口
-    ("home", "首页", "智能工具箱 · 让功能变为免费", "左上角三道杠可以拉出侧边栏", 4, True),
-    ("tools", "工具", "文件整理、转换、提取……都会放在这里", "这一版的按钮统一显示「未完成」", 6, False),
-    ("history", "记录", "做过的每一件事都会按时间排在这里", "这一版的按钮统一显示「未完成」", 4, False),
-    ("mine", "我的", "设置、署名、外接组件，后面都放这一页", "这一版的按钮统一显示「未完成」", 3, False),
+    # key, 标题, 说明, 提示, 条目, 有没有抽屉入口
+    ("home", "首页", "智能工具箱 · 让功能变为免费", "传文件 / 投屏 / 遥控都是双向的，左上角三道杠拉侧边欄",
+     HOME_ENTRIES, True),
+    ("tools", "工具", "文件整理、转换、提取……都会放在这里", "这一版的按钮统一显示「未完成」",
+     [(TODO, None)] * 6, False),
+    ("history", "记录", "做过的每一件事都会按时间排在这里", "这一版的按钮统一显示「未完成」",
+     [(TODO, None)] * 4, False),
+    ("mine", "我的", "设置、署名、外接组件，后面都放这一页", "这一版的按钮统一显示「未完成」",
+     [(TODO, None)] * 3, False),
 ]
 
 TABS = [("首页", 0), ("工具", 1), ("记录", 2), ("我的", 3)]
@@ -105,7 +121,7 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
     w, h = width, height
     hits = []
 
-    key, title, subtitle, hint, count, has_drawer = PAGES[page_index]
+    key, title, subtitle, hint, entries, has_drawer = PAGES[page_index]
     _page_bg(cv, w, h)
 
     pad = cv.px(T.PAGE_PAD)
@@ -126,13 +142,13 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
             cv.line(cx - cv.px(8), y, cx + cv.px(8), y, T.TEXT, cv.px(1.8))
         hits.append(("drawer", box))
 
-    # 按钮网格：屏宽就多放几列
+    # 按钮网格：屏幕宽就多放几列
     cols = 2 if width / dens < 460 else 3
     gap = cv.px(T.BTN_GAP)
     btn_w = (w - pad * 2 - gap * (cols - 1)) / cols
     btn_h = cv.px(T.BTN_H)
     y0 = cv.px(150)
-    for i in range(count):
+    for i, (label, target) in enumerate(entries):
         col = i % cols
         row = i // cols
         x = pad + col * (btn_w + gap)
@@ -145,17 +161,17 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
         cx0 = x + cv.px(16)
         cv.round((cx0, y + (btn_h - bar_h) / 2, cx0 + bar_w, y + (btn_h + bar_h) / 2),
                  bar_w / 2, fill=T.ACCENT)
-        # 中间的字：只有「未完成」
-        tw = cv.tw("未完成", cv.px(15), True)
-        cv.text((x + (btn_w - tw) / 2 + cv.px(6), y + btn_h / 2), "未完成",
+        # 中间的字：没做的统一「未完成」，能用的写功能名
+        tw = cv.tw(label, cv.px(15), True)
+        cv.text((x + (btn_w - tw) / 2 + cv.px(6), y + btn_h / 2), label,
                 cv.px(15), T.TEXT, bold=True, anchor="lm")
         # 右下角小箭头
         ax, ay = x + btn_w - cv.px(26), y + btn_h / 2
         cv.line(ax - cv.px(4), ay - cv.px(5), ax + cv.px(1.5), ay, T.SUB, cv.px(1.8))
         cv.line(ax + cv.px(1.5), ay, ax - cv.px(4), ay + cv.px(5), T.SUB, cv.px(1.8))
-        hits.append(("btn", box))
+        hits.append((target or "btn", box))
 
-    # ---------------- 底部毛玻璃栏 ----------------
+    # ---------------- 底部毛玻璃欄 ----------------
     bar_h = cv.px(T.BAR_H)
     bar_top = h - cv.px(T.BAR_MARGIN) - bar_h
     bar_box = (cv.px(T.BAR_MARGIN), bar_top, w - cv.px(T.BAR_MARGIN), h - cv.px(T.BAR_MARGIN))
@@ -202,6 +218,7 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
         pd = ImageDraw.Draw(panel)
         pd.rounded_rectangle([0, 0, pw, h], radius=int(cv.px(26)), fill=_hex("#1A2537") + (255,))
         pd.rectangle([0, 0, cv.px(26), h], fill=_hex("#1A2537") + (255,))
+        panel = panel.crop((0, 0, int(pw), h))
         img.paste(panel.convert("RGB"), (int(off), 0), panel)
         cv = Canvas(img, dens)
 
@@ -209,7 +226,7 @@ def render(width, height, dens, page_index, drawer_open=False, drawer_shift=0.0)
                 "#39445C", cv.px(1))
         px0 = off + pad
 
-        # 顶上一个小的工具箱徽标（跟应用图标同一只箱子）
+        # 顶上一个小的工具箱徒标（跟应用图标同一只箱子）
         bx, by, bs = px0, cv.px(34), cv.px(44)
         cv.round((bx, by, bx + bs, by + bs), cv.px(12), fill=T.ACCENT)
         hw = bs * 0.30

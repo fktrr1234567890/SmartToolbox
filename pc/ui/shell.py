@@ -1,16 +1,29 @@
 # -*- coding: utf-8 -*-
-"""电脑端主界面外壳：四个板块 + 底部毛玻璃栏 + 左侧抽屉。
+"""电脑端主界面外壳：四个板块 + 底部毛玻璃欄 + 左侧抽屉。
 
 界面是 render.py 用 PIL 画好的整图，这里只负责把图贴到 Canvas 上、处理点击、切板块。
 跟手机端 MainActivity 的分工一样：壳子管切换，页面自己画自己。
 """
 
+import tkinter as tk
+
 import base64
 import io
-import tkinter as tk
+import os
 
 from . import render
 from . import theme as T
+from .link_panel import LinkPanel
+
+# 首页那几个能用的按钮 → 打开面板的哪个页
+FEATURE_TABS = {
+    "feat:pair": 0,
+    "feat:transfer": 1,
+    "feat:conv": 1,
+    "feat:screen": 2,
+    "feat:remote": 3,
+    "feat:log": 4,
+}
 
 WIDTH = 860
 HEIGHT = 700
@@ -25,6 +38,8 @@ class Shell(object):
         self.drawer_shift = 0.0
         self.hits = []
         self._photo = None
+        self._link = None
+        self.store_dir = os.path.join(os.path.expanduser("~"), "SmartToolbox", "received")
 
         root.title("智能工具箱")
         root.geometry("%dx%d" % (WIDTH, HEIGHT))
@@ -82,12 +97,22 @@ class Shell(object):
             self.redraw()
         elif name.startswith("row"):
             self.close_drawer()      # 抽屉条目：都还是占位，点了就收起来
+        elif name.startswith("feat:"):
+            self._open_feature(name)
         elif name == "btn":
             self._flash()            # 占位按钮：点一下只闪一下
 
+    def _open_feature(self, name):
+        tab = FEATURE_TABS.get(name, 0)
+        if self._link is not None and self._link.winfo_exists():
+            self._link.switch(tab)
+            self._link.lift()
+            return
+        self._link = LinkPanel(self.root, self.store_dir, start_tab=tab)
+
     def _flash(self):
-        self.cv.create_rectangle(0, 0, WIDTH, HEIGHT, outline=T.ACCENT, width=3)
-        self.root.after(90, self.redraw)
+        self.cv.create_rectangle(0, 0, WIDTH, HEIGHT, outline="#C8332B", width=3)
+        self.root.after(90, lambda: self.cv.delete("all") or self.redraw())
 
     # ---------- 抽屉 ----------
     def open_drawer(self):
@@ -102,7 +127,7 @@ class Shell(object):
         self._animate(1.0, closing=True)
 
     def _animate(self, start, closing=False):
-        steps = 6
+        steps = 8
         delay = 16
 
         def step(i):
