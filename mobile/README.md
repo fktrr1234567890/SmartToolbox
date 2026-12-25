@@ -18,4 +18,4 @@
 
 安卓工程把这几个 `mipmap-*` 目录拷进 `app/src/main/res/`，`@mipmap/ic_launcher` 就能直接引用。
 
-图标丢了或要改配色：回仓库根目录跑 `python3 icons/make_icon.py --deploy` 重新铺一遍。
+图标源在仓库根目录 `icons/icon-source.svg`，改完从它重新导出这几档即可。

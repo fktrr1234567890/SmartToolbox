@@ -2,6 +2,8 @@
 
 一个仓库放两端：电脑端（pc）与手机端（mobile）。源码在 `main`，打包好的安装包在打包分支，互不干扰。
 
+![应用图标](icons/icon-source.svg)
+
 ## 分支说明
 
 | 分支 | 用途 | 放什么 |
@@ -15,8 +17,9 @@
 ```
 SmartToolbox/
 ├── README.md
-├── pc/          电脑端源码
-└── mobile/      手机端源码
+├── icons/icon-source.svg   两端共用的图标源文件（矢量，浏览器可直开）
+├── pc/                     电脑端源码 + assets/icon（.ico / png）
+└── mobile/                 手机端源码 + assets/icon（mipmap 五档 + 512）
 ```
 
 ## 目录结构（打包分支）
@@ -28,6 +31,15 @@ build-pc/
 build-mobile/
 └── packages/mobile/    手机端打包产物
 ```
+
+## 应用图标
+
+全项目只有一个图标：深蓝圆角底 + 一只摆在地上的红色铁皮工具箱（黑提手、中央银色锁扣、两侧扣具）。没有用表情包，也没有外部素材。
+
+- 源文件：`icons/icon-source.svg`，改形状 / 改配色都改这里，浏览器直接打开就能预览
+- 各尺寸 PNG 和 `.ico` 都从它导出，导出后放这两个位置：
+  - 电脑端：`pc/assets/icon/SmartToolbox.ico`（含 16→256 六档）、`SmartToolbox-256.png`、`SmartToolbox-512.png`
+  - 手机端：`mobile/assets/icon/mipmap-mdpi|hdpi|xhdpi|xxhdpi|xxxhdpi/ic_launcher.png`（48/72/96/144/192）、`ic_launcher-playstore.png`（512）
 
 ## 约定
 
