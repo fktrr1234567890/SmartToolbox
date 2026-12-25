@@ -205,9 +205,9 @@ class PermissionPage(object):
         f_sum = (fam, 12)
         f_intro = (fam, 12)
         f_row = (fam, 15, "bold")
-        f_desc = (fam, 11)
-        f_pill = (fam, 11, "bold")
-        f_action = (fam, 12, "bold")
+        f_desc = (fam, 12)
+        f_pill = (fam, 12, "bold")
+        f_action = (fam, 13, "bold")
         f_primary = (fam, 15, "bold")
 
         self.items = scan()
@@ -247,7 +247,7 @@ class PermissionPage(object):
         cv.create_text(58, y + 50, text=p.desc, anchor="w", width=360, fill=SUB, font=f_desc)
 
         # 状态药丸（底色调淡一点，跟状态色一致）
-        _rr(cv, (452, y + 15, 528, y + 43), 14, PILL_BG.get(p.state, "#1E2633"))
+        _rr(cv, (444, y + 13, 536, y + 45), 15, PILL_BG.get(p.state, "#1E2633"))
         cv.create_text(490, y + 29, text=p.text, fill=p.text_color, font=f_pill)
 
         # 右侧按钮
