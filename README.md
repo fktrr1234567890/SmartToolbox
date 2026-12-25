@@ -1,6 +1,6 @@
 # 智能工具箱 · Smart Toolbox
 
-一个仓库放两端：电脑端（pc）与手机端（mobile）。启动都先过一张约 2 秒的启动页：应用图标 + 「让功能变为免费」，然后进主界面。
+一个仓库放两端：电脑端（pc）与手机端（mobile）。启动都先过一张约 2 秒的启动页：应用图标 + 「让功能变为免费」，接着过一遍权限，然后进主界面。
 
 ![应用图标](icons/icon-source.svg)
 
@@ -22,27 +22,50 @@ SmartToolbox/
 │   └── make_icon.py          生成 PC 的 .ico / 各尺寸 PNG
 ├── pc/
 │   ├── splash.py             启动页（tkinter 画出图标 + 那行字）
-│   └── main.py               入口示例：启动页 2 秒 → 主窗口
+│   ├── permissions.py        权限页（扫五项权限 + 跳真实系统设置）
+│   └── main.py               入口示例：启动页 2 秒 → 权限 → 主窗口
 └── mobile/app/src/main/
     ├── AndroidManifest.xml   启动页当桌面入口
     ├── java/.../SplashActivity.kt
+    ├── java/.../PermissionActivity.kt   权限页：扫描 + 要权限
     └── res/
         ├── drawable/ic_launcher_foreground.xml   矢量工具箱（纯 path）
         ├── mipmap-anydpi-v26/ic_launcher.xml     自适应图标
         ├── layout/activity_splash.xml            启动页布局
+        ├── layout/activity_permission.xml        权限页布局
+        ├── layout/item_permission.xml            权限页每一行
         └── values/styles.xml                     SplashTheme 主题
 ```
 
 ## 启动页（约 2 秒）
 
-进入应用先显示：深蓝底 + 应用图标卡片 + 下面一行字「让功能变为免费」，停了约 2000ms 后自动进主界面，图标和字带淡入。
+进入应用先显示：深蓝底 + 应用图标卡片 + 下面一行字「让功能变为免费」，停了约 2000ms 后自动进权限页，图标和字带淡入。
 
 | 端 | 文件 | 怎么调 |
 | --- | --- | --- |
-| 电脑 | `pc/splash.py` | `show_then(build_main_window, duration_ms=2000)`；时改 `duration_ms`，字改 `SLOGAN` |
+| 电脑 | `pc/splash.py` | `show_then(start, duration_ms=2000)`；时长改 `duration_ms`，字改 `SLOGAN` |
 | 手机 | `SplashActivity.kt` | 改 `SPLASH_MS`（默认 2000L）；字在 `res/values/strings.xml` 的 `splash_slogan` |
 
 两端用同一套坐标的同一只工具箱，颜色、间距一一对得上；启动页不读任何图片文件。
+
+## 权限（首次进入先扫一遍）
+
+顺序是：启动页 2 秒 → 权限页 → 主界面。权限页先扫一遍当前系统到底给了哪些，缺哪项才要哪项；全都齐了这页一闪而过，直接进主界面。
+
+| 权限 | 手机端（Android） | 电脑端（Windows） |
+| --- | --- | --- |
+| 存储 | 13+ 申请三个媒体权限；11~12 跳「所有文件访问」设置页；更早申请读写存储 | 无系统级开关，直接读写用户目录（标记为无需授权） |
+| 位置信息 | 系统定位弹窗；权限给了但定位开关关着就跳 `ACTION_LOCATION_SOURCE_SETTINGS` | 读注册表 ConsentStore 的 location，跳 `ms-settings:privacy-location` |
+| 麦克风 | 系统录音弹窗 | 读 ConsentStore 的 microphone，跳 `ms-settings:privacy-microphone` |
+| 悬浮窗 | 跳 `ACTION_MANAGE_OVERLAY_PERMISSION`（本应用那一页） | 桌面端靠窗口置顶，不需要系统授权 |
+| 消息 | 13+ 先弹通知权限，再跳通知开关页 | 读 `PushNotifications` 的 ToastEnabled，跳 `ms-settings:notifications` |
+
+要点：
+
+- 都是系统自己的授权弹窗／设置页，没有自制对话框冒充。
+- 跳出去回来会自动重扫（安卓在 `onResume` / `onActivityResult`，电脑端在窗口重新获得焦点时）。
+- 每一行都有「去设置」，「一键开启」会按顺序逐项弹，中途退出不会卡死。
+- 「消息」这里做的是通知/消息提醒权限；若要读取短信（`READ_SMS`），把 `PermissionActivity.items()` 里那一项换掉即可，流程不用动。
 
 ## 应用图标（纯代码，仓库里没有位图）
 

@@ -3,17 +3,43 @@
 智能工具箱手机端源码目录（Android 原生）。
 
 - 启动页：`SplashActivity.kt`，约 2 秒，图标 + 「让功能变为免费」
+- 权限页：`PermissionActivity.kt`，首进扫描五项权限，缺哪项就要哪项
 - 打包产物：请到 `build-mobile` 分支的 `packages/mobile/` 目录取
+
+## 权限页
+
+流程：`SplashActivity`（2 秒）→ `PermissionActivity`（扫描 + 要权限）→ `MainActivity`。
+
+| 文件 | 作用 |
+| --- | --- |
+| `java/.../PermissionActivity.kt` | 扫描 + 要权限的全部逻辑 |
+| `res/layout/activity_permission.xml` | 权限页布局（标题 / 进度 / 列表 / 一键开启 / 进入 / 跳过） |
+| `res/layout/item_permission.xml` | 列表一行：状态色条 + 标题说明 + 状态药丸 + 去开启 |
+| `res/drawable/bg_perm_row.xml` 等 | 行底、按钮、药丸的圆角背景 |
+
+五项权限对应的系统动作：
+
+| 权限 | 怎么要 |
+| --- | --- |
+| 存储 | 13+：`READ_MEDIA_IMAGES/VIDEO/AUDIO` 弹系统窗；11~12：跳 `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`；更早：`READ/WRITE_EXTERNAL_STORAGE` |
+| 位置信息 | 定位权限弹窗；权限有了但定位开关关着 → `ACTION_LOCATION_SOURCE_SETTINGS` |
+| 麦克风 | `RECORD_AUDIO` 系统弹窗 |
+| 悬浮窗 | `ACTION_MANAGE_OVERLAY_PERMISSION`（直接定位到本应用那一页） |
+| 消息 | 13+ 先弹 `POST_NOTIFICATIONS`，再跳 `ACTION_APP_NOTIFICATION_SETTINGS` |
+
+进页面先 `allGranted()`，全齐直接进主界面不打扰；「一键开启」按队列逐项弹，从系统页回来接着下一项，中途退出也不会卡。
+
+编译需要 `compileSdk 34`（用到 `READ_MEDIA_*`、`POST_NOTIFICATIONS`、`MANAGE_EXTERNAL_STORAGE` 这些常量），`minSdk 23`。
 
 ## 启动页
 
 | 文件 | 作用 |
 | --- | --- |
-| `java/com/smarttoolbox/app/SplashActivity.kt` | 启动页逻辑，`SPLASH_MS = 2000L`，到点进 `MainActivity` |
+| `java/com/smarttoolbox/app/SplashActivity.kt` | 启动页逻辑，`SPLASH_MS = 2000L`，到点进 `PermissionActivity` |
 | `res/layout/activity_splash.xml` | 布局：132dp 图标卡片 + 下面一行字 |
 | `res/drawable/splash_card.xml` | 图标卡片底（深蓝圆角 + 竖向渐变） |
 | `res/values/styles.xml` / `values-v31/styles.xml` | SplashTheme，先把窗口铺成深蓝再上内容；Android 12+ 系统启动图也调成同一个 |
-| `AndroidManifest.xml` | `.SplashActivity` 设为 LAUNCHER，`.MainActivity` 普通页 |
+| `AndroidManifest.xml` | `.SplashActivity` 设为 LAUNCHER，`.PermissionActivity` / `.MainActivity` 普通页 |
 
 要改那行字：`res/values/strings.xml` 里的 `splash_slogan`。要改停留时间：`SPLASH_MS`。
 
