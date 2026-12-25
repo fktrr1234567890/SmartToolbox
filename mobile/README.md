@@ -6,6 +6,35 @@
 - 权限页：`PermissionActivity.kt`，首进扫描五项权限，缺哪项就要哪项
 - 打包产物：请到 `build-mobile` 分支的 `packages/mobile/` 目录取
 
+## 怎么编出 apk
+
+工程文件已经齐了（Gradle 8.7 + AGP 8.5.2 + Kotlin 1.9.24），本机装了 JDK 17 就能编：
+
+```bash
+cd mobile
+# 第一次没有 wrapper 的话用系统 gradle；有 wrapper 就 ./gradlew
+gradle assembleDebug        # 产物：app/build/outputs/apk/debug/app-debug.apk
+gradle assembleRelease      # 产物：app/build/outputs/apk/release/app-release.apk
+```
+
+- `compileSdk 34`、`targetSdk 34`、`minSdk 23`，包名 `com.smarttoolbox.app`
+- 没有任何第三方依赖，全是系统原生控件，所以包很小（debug 约 800KB，release 约 625KB）
+- release 想用真签名：设置环境变量 `ANDROID_KEYSTORE_PATH` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`，没配就退回 debug 签名（也能装）
+- `gradle/wrapper/gradle-wrapper.jar` 是二进制没法放进这个仓库，要 `./gradlew` 就在本机跑一次 `gradle wrapper` 生成它；不生成也能编，直接把 `gradle` 当命令用
+
+### 自动打包
+
+`.github/workflows/android-build.yml`：推 `main`（动了 `mobile/` 下文件）就跑一次编译；打 `mobile-v*` 的 tag 时会额外
+
+1. 把两个 apk 发成 Release
+2. 把 apk 同步进 `build-mobile` 分支的 `packages/mobile/`
+
+所以出正式包就一条命令：
+
+```bash
+git tag mobile-v1.0.0 && git push origin mobile-v1.0.0
+```
+
 ## 权限页
 
 流程：`SplashActivity`（2 秒）→ `PermissionActivity`（扫描 + 要权限）→ `MainActivity`。
@@ -53,5 +82,6 @@ Android 12+ 的系统启动图是强制的，所以 `values-v31` 里把 `windowS
 | `res/drawable/ic_launcher_background.xml` | 深蓝竖向渐变底 |
 | `res/mipmap-anydpi-v26/ic_launcher.xml` | 自适应图标（Android 8.0+） |
 | `res/mipmap-anydpi-v26/ic_launcher_round.xml` | 圆形同款 |
+| `res/mipmap-anydpi/ic_launcher.xml`、`ic_launcher_round.xml` | Android 7 及以下的矢量兜底 |
 
-Android 7 及以下要位图兜底：`python3 icons/make_icon.py --deploy` 会生成 `mobile/assets/icon/mipmap-mdpi…xxxhdpi/ic_launcher.png`，拷进 `res/` 即可。
+Android 7 及以下走矢量兜底：`res/mipmap-anydpi/ic_launcher.xml`（`layer-list` 叠渐变底 + 工具箱），所以从 minSdk 23 到最新系统都有一套图标，仓库里不需要任何位图。
