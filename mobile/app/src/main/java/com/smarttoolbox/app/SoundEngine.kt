@@ -1,11 +1,26 @@
 package com.smarttoolbox.app
 
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFprobeKit
-import com.arthenica.ffmpegkit.ReturnCode
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.transformer.ClippingConfiguration
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
- * 「音为有你」的引擎：七个功能各一条 ffmpeg 命令，全部在手机本地跑，不联网。
+ * 「音为有你」引擎：音频修复 / 转格式 / 修复错误格式 / 修复编码 / 提取音频 / 器乐分离 / 剪辑。
+ *
+ * 全部用安卓自带的编解码器（Media3 Transformer）在手机本地跑：不联网、不装二进制、不消耗额度。
+ * 器乐分离是一段 PCM 处理：左右声道相减，中间的人声就没了，剩伴奏。
  */
 object SoundEngine {
 
@@ -17,54 +32,73 @@ object SoundEngine {
     const val SEPARATE = "separate"
     const val CLIP = "clip"
 
-    private fun q(p: String) = "'" + p.replace("'", "'\\''") + "'"
+    /** 抽伴奏：左 = 左-右，右 = 右-左（中间的人声相互抵消） */
+    private class VocalRemover : BaseAudioProcessor() {
+        override fun onConfigure(
+            inputAudioFormat: AudioProcessor.AudioFormat
+        ): AudioProcessor.AudioFormat = inputAudioFormat
 
-    fun cmd(kind: String, input: String, output: String, start: Int, end: Int): String {
-        val i = q(input)
-        val o = q(output)
-        return when (kind) {
-            REPAIR -> "-y -i $i -c copy -movflags +faststart $o"
-            MP3 -> "-y -i $i -vn -c:a libmp3lame -q:a 2 $o"
-            FIXFMT -> "-y -i $i -c copy $o"
-            FIXENC -> "-y -i $i -ar 48000 -ac 2 -c:a aac -b:a 192k $o"
-            EXTRACT -> "-y -i $i -vn -c:a aac -b:a 192k $o"
-            SEPARATE -> "-y -i $i -af pan=stereo|c0=c0-c1|c1=c1-c0 -c:a aac -b:a 192k $o"
-            CLIP -> {
-                val e = if (end > start) "-to $end" else ""
-                "-y -ss $start $e -i $i -c copy $o"
+        override fun queueInput(inputBuffer: ByteBuffer) {
+            val size = inputBuffer.remaining()
+            val out = replaceOutputBuffer(size)
+            val src = inputBuffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            val dst = out.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            while (src.remaining() >= 2 && dst.remaining() >= 2) {
+                val l = src.get().toInt()
+                val r = src.get().toInt()
+                dst.put((l - r).toShort())
+                dst.put((r - l).toShort())
             }
-            else -> "-y -i $i $o"
+            out.flip()
         }
     }
 
-    fun ext(kind: String): String = when (kind) {
-        MP3 -> "mp3"
-        else -> "m4a"
-    }
+    fun run(
+        ctx: Context,
+        kind: String,
+        src: File,
+        dst: File,
+        startSec: Int,
+        endSec: Int,
+        log: (String) -> Unit,
+        done: (Boolean, String) -> Unit
+    ) {
+        val processors: List<AudioProcessor> =
+            if (kind == SEPARATE) listOf(VocalRemover()) else emptyList()
+        val builder = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(src)))
+            .setRemoveVideo(true)
+            .setEffects(Effects(processors, emptyList()))
+        if (kind == CLIP && endSec > startSec) {
+            builder.setClippingConfiguration(
+                ClippingConfiguration.Builder()
+                    .setStartPositionMs(startSec * 1000L)
+                    .setEndPositionMs(endSec * 1000L)
+                    .build()
+            )
+        }
+        val item = builder.build()
+        val transformer = Transformer.Builder(ctx)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    done(true, "")
+                }
 
-    /** 问 ffprobe 这文件真实是什么格式，返回合适扩展名（修错误格式用） */
-    fun probeExt(input: String, done: (String) -> Unit) {
+                override fun onError(
+                    composition: Composition,
+                    exportResult: ExportResult,
+                    exception: ExportException
+                ) {
+                    val cause = exception.cause?.let { " ← " + (it.message ?: it.javaClass.simpleName) } ?: ""
+                    done(false, (exception.message ?: "转码失败") + cause)
+                }
+            })
+            .build()
         try {
-            val info = FFprobeKit.getMediaInformation(input).mediaInformation
-            val fmt = (info?.format ?: "").lowercase()
-            val ext = when {
-                fmt.contains("mp3") -> "mp3"
-                fmt.contains("wav") -> "wav"
-                fmt.contains("flac") -> "flac"
-                fmt.contains("ogg") || fmt.contains("vorbis") -> "ogg"
-                else -> "m4a"
-            }
-            done(ext)
+            if (dst.exists()) dst.delete()
+            transformer.start(item, dst.absolutePath)
+            log("已交给系统编解码器处理…")
         } catch (e: Exception) {
-            done("m4a")
+            done(false, e.message ?: e.toString())
         }
-    }
-
-    fun run(command: String, onLog: (String) -> Unit, done: (Boolean, String) -> Unit) {
-        FFmpegKit.executeAsync(command, { session ->
-            done(ReturnCode.isSuccess(session.returnCode), session.output ?: "")
-        }, { line ->
-            onLog(line.message ?: "")
-        }, null)
     }
 }

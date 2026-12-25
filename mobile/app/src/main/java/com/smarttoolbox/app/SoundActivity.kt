@@ -20,9 +20,9 @@ import com.smarttoolbox.app.ui.UiTheme
 import java.io.File
 
 /**
- * 「音为有你」：以前是跳仓库，现在是应用内完整功能。
+ * 「音为有你」：应用内完整功能，不再跳仓库。
  * 音频修复 / 转格式 / 修复错误格式 / 修复编码 / 提取音频 / 器乐分离 / 剪辑，
- * 全部由手机本地 FFmpeg 执行，不联网。
+ * 全部用手机自带的编解码器跑，不联网、不消耗额度。
  */
 class SoundActivity : Activity() {
 
@@ -56,7 +56,7 @@ class SoundActivity : Activity() {
         val tip = txt("音频修复 · 转格式 · 修复错误格式 · 修复编码 · 提取音频 · 器乐分离 · 剪辑", 11f, UiTheme.SUB)
         tip.setPadding(0, d(4), 0, d(4))
         col.addView(tip)
-        val tip2 = txt("全部在手机本地跑（FFmpeg），不联网、不消耗额度", 11f, UiTheme.MUTED)
+        val tip2 = txt("全部在手机本地跑（系统编解码器），不联网、不消耗额度", 11f, UiTheme.MUTED)
         tip2.setPadding(0, d(2), 0, d(12))
         col.addView(tip2)
 
@@ -69,7 +69,7 @@ class SoundActivity : Activity() {
         col.addView(row0)
 
         addBtn(col, "音频修复", SoundEngine.REPAIR, false)
-        addBtn(col, "转格式（MP3）", SoundEngine.MP3, false)
+        addBtn(col, "转格式（M4A）", SoundEngine.MP3, false)
         addBtn(col, "修复错误格式", SoundEngine.FIXFMT, false)
         addBtn(col, "修复编码", SoundEngine.FIXENC, false)
         addBtn(col, "提取音频（从视频）", SoundEngine.EXTRACT, true)
@@ -185,35 +185,26 @@ class SoundActivity : Activity() {
         }
         busy = true
         log("开始：" + label(kind) + " …")
-        val go = { ext: String ->
-            val outFile = File(outDir, base + "_" + kind + "." + ext)
-            val cmd = SoundEngine.cmd(kind, input.absolutePath, outFile.absolutePath, start, end)
-            SoundEngine.run(cmd, { line ->
-                if (line.isNotBlank()) main.post { log(line.trim().take(160)) }
-            }, { ok, out ->
-                main.post {
-                    busy = false
-                    if (ok) {
-                        val size = if (outFile.exists()) outFile.length() else 0L
-                        log("完成 ✓ " + outFile.name + "（" + human(size) + "）\n存到：" + outFile.absolutePath)
-                        toast("好了：" + outFile.name)
-                    } else {
-                        val tail = out.lines().filter { it.isNotBlank() }.takeLast(3).joinToString("\n")
-                        log("失败 ✗\n" + tail)
-                    }
+        val outFile = File(outDir, base + "_" + kind + ".m4a")
+        SoundEngine.run(this, kind, input, outFile, start, end, { line ->
+            if (line.isNotBlank()) main.post { log(line.trim().take(160)) }
+        }, { ok, err ->
+            main.post {
+                busy = false
+                if (ok) {
+                    val size = if (outFile.exists()) outFile.length() else 0L
+                    log("完成 ✓ " + outFile.name + "（" + human(size) + "）\n存到：" + outFile.absolutePath)
+                    toast("好了：" + outFile.name)
+                } else {
+                    log("失败 ✗ " + err.take(200))
                 }
-            })
-        }
-        if (kind == SoundEngine.FIXFMT) {
-            SoundEngine.probeExt(input.absolutePath) { ext -> main.post { go(ext) } }
-        } else {
-            go(SoundEngine.ext(kind))
-        }
+            }
+        })
     }
 
     private fun label(kind: String) = when (kind) {
         SoundEngine.REPAIR -> "音频修复"
-        SoundEngine.MP3 -> "转 MP3"
+        SoundEngine.MP3 -> "转格式"
         SoundEngine.FIXFMT -> "修复错误格式"
         SoundEngine.FIXENC -> "修复编码"
         SoundEngine.EXTRACT -> "提取音频"
