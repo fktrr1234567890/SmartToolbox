@@ -9,7 +9,7 @@ import android.view.View
 import android.widget.TextView
 
 /**
- * 启动界面：进来先停约 2 秒，显示应用图标 + 一行字「让功能变为免费」，然后进主界面。
+ * 启动界面：进来先停约 2 秒，显示应用图标 + 一行字「让功能变为免费」，然后去权限页。
  * 图标是矢量 drawable，不读图片文件；停留时长改 SPLASH_MS 就行。
  */
 class SplashActivity : Activity() {
@@ -34,13 +34,12 @@ class SplashActivity : Activity() {
         icon.animate().alpha(1f).setDuration(320L).start()
         slogan.animate().alpha(1f).setDuration(420L).setStartDelay(120L).start()
 
-        handler.postDelayed({ enterMain() }, SPLASH_MS)
+        handler.postDelayed({ enterNext() }, SPLASH_MS)
     }
 
-    private fun enterMain() {
+    private fun enterNext() {
         if (isFinishing) return
-        startActivity(Intent(this, MainActivity::class.java))
-        @Suppress("DEPRECATION")
+        startActivity(Intent(this, PermissionActivity::class.java))
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
     }
