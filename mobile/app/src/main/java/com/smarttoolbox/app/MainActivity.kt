@@ -2,13 +2,16 @@ package com.smarttoolbox.app
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.Toast
 import com.smarttoolbox.app.net.Link
 import com.smarttoolbox.app.page.BasePage
+import com.smarttoolbox.app.page.DownloadPage
 import com.smarttoolbox.app.page.HistoryPage
 import com.smarttoolbox.app.page.HomePage
 import com.smarttoolbox.app.page.LinkPage
@@ -19,9 +22,8 @@ import com.smarttoolbox.app.ui.SideDrawer
 import com.smarttoolbox.app.ui.UiTheme
 
 /**
- * 主界面外壳：底下一条毛玻璃栅放四个板块，第一个板块能从左上角拉出侧边栅。
- * 页面本身在 page/ 里各画各的；这里只负责搭壳、切板块、开合抽屉，
- * 以及把首页点进来的「PC 与手机 互联」盖在最上面。
+ * 主界面外壳：底部一条毛玻璃栏四个板块，只有首页能拉出侧边栏。
+ * 首页点：功能面板 → 互联页；超级下载 → 下载页；音为有你 → 拉起那个应用。
  */
 class MainActivity : Activity() {
 
@@ -32,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var home: HomePage
     private val pages = ArrayList<View>()
     private var linkPage: LinkPage? = null
+    private var dlPage: DownloadPage? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +42,6 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         root.setBackgroundColor(UiTheme.BG)
 
-        // 内容铺满整屏，底部栅浮在上面，这样毛玻璃能糊到真内容
         content = FrameLayout(this)
         root.addView(
             content,
@@ -50,9 +52,8 @@ class MainActivity : Activity() {
         )
 
         home = HomePage(this)
-        val others: List<View> = listOf(ToolsPage(this), HistoryPage(this), MinePage(this))
         pages.add(home)
-        pages.addAll(others)
+        pages.addAll(listOf(ToolsPage(this), HistoryPage(this), MinePage(this)))
 
         val inset = UiTheme.dp(this, UiTheme.BAR_H) + 24f * resources.displayMetrics.density
         pages.forEach { p ->
@@ -68,12 +69,10 @@ class MainActivity : Activity() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             )
-            // 别让按钮被底部栅压住
             p.setPadding(0, 0, 0, inset.toInt())
         }
 
-        // 首页六个入口：点哪个就把互联面板翻到对应那一页
-        home.onFeature = { feat -> openLink(feat) }
+        home.onFeature = { feat -> openFeature(feat) }
 
         bar = FrostedBar(this)
         bar.contentSource = { content }
@@ -87,7 +86,6 @@ class MainActivity : Activity() {
         barParams.rightMargin = UiTheme.dp(this, 10f).toInt()
         root.addView(bar, barParams)
 
-        // 抽屉（只有首页会调 open，其他板块没有入口）
         drawer = SideDrawer(this)
         root.addView(
             drawer,
@@ -102,12 +100,18 @@ class MainActivity : Activity() {
         setContentView(root)
         select(0)
 
-        // 上次绑过电脑的话，进来自动接一下，接不上也不吵
         Link.autoConnect(this)
     }
 
-    /** 首页的 feat:xxx 打开互联面板，映射跟电脑端 FEATURE_TABS 一致 */
-    private fun openLink(feat: String) {
+    private fun openFeature(feat: String) {
+        when (feat) {
+            "feat:download" -> openDownload()
+            "feat:sound" -> openSound()
+            else -> openPanel(0)
+        }
+    }
+
+    private fun openPanel(tab: Int) {
         val lp = linkPage ?: LinkPage(this).also {
             linkPage = it
             root.addView(
@@ -118,14 +122,40 @@ class MainActivity : Activity() {
                 )
             )
         }
-        val tab = when (feat) {
-            "feat:pair" -> 0
-            "feat:transfer", "feat:conv" -> 1
-            "feat:screen" -> 2
-            "feat:remote" -> 3
-            else -> 0
-        }
         lp.show(tab)
+    }
+
+    private fun openDownload() {
+        val dp = dlPage ?: DownloadPage(this).also {
+            dlPage = it
+            root.addView(
+                it,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        dp.show()
+    }
+
+    /** 「音为有你」：装了就拉起应用，没装就打开它的仓库页 */
+    private fun openSound() {
+        val i = packageManager.getLaunchIntentForPackage("com.fky.soundforyou")
+        if (i != null) {
+            startActivity(i)
+            return
+        }
+        try {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/fktrr1234567890/Sound-for-you-Mobile")
+                )
+            )
+        } catch (e: Exception) {
+            Toast.makeText(this, "没装「音为有你」，也没有能开网页的浏览器", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun select(index: Int) {
@@ -134,7 +164,6 @@ class MainActivity : Activity() {
         }
         bar.selected = index
         home.refreshState()
-        // 换页之后内容变了，重新截一张给毛玻璃用
         content.post { bar.refreshBackdrop() }
     }
 
@@ -147,6 +176,11 @@ class MainActivity : Activity() {
         val lp = linkPage
         if (lp != null && lp.visibility == View.VISIBLE) {
             lp.hide()
+            return
+        }
+        val dp = dlPage
+        if (dp != null && dp.visibility == View.VISIBLE) {
+            dp.hide()
             return
         }
         if (::drawer.isInitialized && drawer.isOpened) {
