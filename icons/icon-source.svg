@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Smart Toolbox 应用图标源文件</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2C3A54"/>
+      <stop offset="1" stop-color="#0E1422"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF8454" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#FF8454" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D83C32"/>
+      <stop offset="1" stop-color="#921C18"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F05042"/>
+      <stop offset="1" stop-color="#B82A22"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ECF0F5"/>
+      <stop offset="1" stop-color="#A2A9B6"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-60%" width="160%" height="220%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <clipPath id="round">
+      <rect x="40" y="40" width="944" height="944" rx="225"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#round)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)"/>
+    <ellipse cx="512" cy="510" rx="282" ry="210" fill="url(#glow)"/>
+    <ellipse cx="512" cy="790" rx="316" ry="48" fill="#060910" fill-opacity="0.62" filter="url(#soft)"/>
+
+    <path d="M374 492 L374 412 A138 112 0 0 1 650 412 L650 492" fill="none" stroke="#21242C" stroke-width="36" stroke-linecap="round"/>
+    <path d="M392 420 A120 96 0 0 1 620 404" fill="none" stroke="#565C68" stroke-width="9" stroke-linecap="round" stroke-opacity="0.85"/>
+
+    <rect x="266" y="572" width="492" height="206" rx="20" fill="url(#body)"/>
+    <rect x="266" y="748" width="492" height="30" rx="16" fill="#6C1210"/>
+    <rect x="266" y="572" width="492" height="206" rx="20" fill="none" stroke="#601010" stroke-opacity="0.6" stroke-width="4"/>
+    <path d="M266 620 L266 740" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="4"/>
+    <path d="M758 620 L758 740" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="4"/>
+
+    <rect x="240" y="470" width="544" height="118" rx="20" fill="url(#lid)"/>
+    <rect x="262" y="482" width="500" height="14" rx="7" fill="#FFB2A0" fill-opacity="0.82"/>
+    <rect x="240" y="580" width="544" height="12" rx="6" fill="#701412"/>
+    <rect x="240" y="470" width="544" height="118" rx="20" fill="none" stroke="#601010" stroke-opacity="0.6" stroke-width="4"/>
+
+    <g>
+      <rect x="277" y="552" width="46" height="52" rx="8" fill="#C6CCD6"/>
+      <rect x="277" y="552" width="46" height="16" rx="8" fill="#EEF2F8"/>
+      <rect x="287" y="572" width="26" height="12" rx="5" fill="#5A606C"/>
+    </g>
+    <g>
+      <rect x="701" y="552" width="46" height="52" rx="8" fill="#C6CCD6"/>
+      <rect x="701" y="552" width="46" height="16" rx="8" fill="#EEF2F8"/>
+      <rect x="711" y="572" width="26" height="12" rx="5" fill="#5A606C"/>
+    </g>
+
+    <rect x="464" y="540" width="96" height="82" rx="12" fill="url(#metal)"/>
+    <rect x="464" y="540" width="96" height="82" rx="12" fill="none" stroke="#78808C" stroke-width="3"/>
+    <circle cx="512" cy="581" r="15" fill="#3A3E46"/>
+    <path d="M505 588 L519 588 L523 610 L501 610 Z" fill="#3A3E46"/>
+    <path d="M500 576 A15 15 0 0 1 524 576" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="3"/>
+
+    <rect x="292" y="772" width="80" height="20" rx="8" fill="#262830"/>
+    <rect x="652" y="772" width="80" height="20" rx="8" fill="#262830"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+# 生成过程中的中间产物
+icons/out/
+
+# 系统 / 缓存
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
