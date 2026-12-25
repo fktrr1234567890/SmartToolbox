@@ -211,7 +211,7 @@ class PermissionActivity : Activity() {
 
             action.text = if (ok) "已开启" else "去开启"
             action.isEnabled = !ok
-            action.isAlpha = if (ok) 0.45f else 1f
+            action.alpha = if (ok) 0.45f else 1f
             action.setBackgroundResource(if (ok) R.drawable.bg_action_done else R.drawable.bg_action)
             action.setTextColor(getColor(if (ok) R.color.perm_sub else R.color.white))
 
