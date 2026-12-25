@@ -4,6 +4,7 @@
 
 - 启动页：`SplashActivity.kt`，约 2 秒，图标 + 「让功能变为免费」
 - 权限页：`PermissionActivity.kt`，首进扫描五项权限，缺哪项就要哪项
+- 主界面：`MainActivity.kt` + `ui/` + `page/`，四个板块 + 底部毛玻璃栏 + 左侧抽屉
 - 打包产物：请到 `build-mobile` 分支的 `packages/mobile/` 目录取
 
 ## 怎么编出 apk
@@ -59,6 +60,32 @@ git tag mobile-v1.0.0 && git push origin mobile-v1.0.0
 进页面先 `allGranted()`，全齐直接进主界面不打扰；「一键开启」按队列逐项弹，从系统页回来接着下一项，中途退出也不会卡。
 
 编译需要 `compileSdk 34`（用到 `READ_MEDIA_*`、`POST_NOTIFICATIONS`、`MANAGE_EXTERNAL_STORAGE` 这些常量），`minSdk 23`。
+
+## 主界面（四个板块 + 底部毛玻璃栏 + 侧边抽屉）
+
+界面全部自绘（Canvas），不引任何三方 UI 库；一个文件一个东西，不堆在一个文件里。
+
+| 文件 | 作用 |
+| --- | --- |
+| `ui/UiTheme.kt` | 颜色 / 尺寸 / 画字画圆角，改色只改这一个 |
+| `ui/BlurKit.kt` | 缩小 + 两遍方框模糊，做毛玻璃用 |
+| `ui/NotDoneButton.kt` | 占位按钮：卡片 + 左侧红竖条 + 居中「未完成」+ 右侧小箭头 |
+| `ui/FrostedBar.kt` | 底部毛玻璃栏：截身后内容模糊 + 白色蒙版 + 高光，四个 tab + 自绘图标 |
+| `ui/SideDrawer.kt` | 抽屉：遮罩 + 面板从左滑入，条目也写「未完成」，高度不够自动少放行 |
+| `page/BasePage.kt` | 页面骨架：标题 / 说明 / 提示 / 「功能入口」/ 按钮网格 / 可选抽屉入口 |
+| `page/HomePage.kt` | 板块一（`withDrawer = true`，唯一有三道杠的） |
+| `page/ToolsPage.kt` | 板块二（6 个占位） |
+| `page/HistoryPage.kt` | 板块三（4 个占位） |
+| `page/MinePage.kt` | 板块四（3 个占位） |
+| `MainActivity.kt` | 外壳：内容铺满、底栏浮在上面、切页、开合抽屉、返回键先关抽屉 |
+
+要点：
+
+- 底部栏真毛玻璃：`contentSource` 回调拿到身后 View，`draw` 到 Bitmap → `BlurKit` 模糊 → 只取底部一条铺到栏上
+- 切页后调 `bar.refreshBackdrop()`，否则模糊的是上一页
+- 抽屉入口只在 `HomePage` 定义的那一块可点（`BasePage` 的 `withDrawer` 控制）
+- 所有按钮上写的字都是「未完成」（`NotDoneButton` 里那个 `label`、抽屉条目同）
+- 板块页统一 2 列网格，行距、按钮高跟着 `UiTheme` 走
 
 ## 启动页
 
