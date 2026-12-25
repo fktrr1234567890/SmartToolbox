@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""「PC ↔ 手机 互联」面板：绑定 / 传文件 / 投屏 / 遥控 / 记录。
+"""「功能面板」：电脑端所有功能都收在这一个窗口里，用上面页签切。
 
-界面跟主界面一样用 PIL 画好整张图再贴到 Canvas 上（这台机器的 Tk 自带字体
-画中文会糊、用 Label 还会在 Xvfb 下崩，PIL + Noto 最稳）。
-服务在 net/server.py，这里只管界面和调它。
+页签：绑定 / 传文件 / 投屏 / 遥控 / 超级下载 / 记录。
+界面跟主界面一样用 PIL 画整张图再贴到 Canvas（这台机器的 Tk 控件画中文会糊、
+Label/Entry 还会在 Xvfb 下直接崩），所以输入框也是自己画的：按键事件自己收。
 """
 
 import base64
@@ -11,41 +11,44 @@ import io
 import os
 import subprocess
 import sys
+import threading
 import time
 import tkinter as tk
 
-from PIL import Image, ImageTk
+from PIL import Image
 
 from . import theme as T
 from .render import Canvas
 
 try:                      # 直接 python3 main.py 时，pc/ 就是工作目录
-    from net import proto, server as net_server
+    from net import proto, server as net_server, downloader
 except ImportError:       # 被当成包导入时
-    from ..net import proto, server as net_server
+    from ..net import proto, server as net_server, downloader
 
-TABS = ("绑定", "传文件", "投屏", "遥控", "记录")
-W, H = 720, 660
+TABS = ("绑定", "传文件", "投屏", "遥控", "超级下载", "记录")
+W, H = 760, 700
 PAD = 24
 
 
 def _size(n):
-    n = float(n or 0)
-    for unit in ("B", "KB", "MB", "GB"):
-        if n < 1024 or unit == "GB":
-            return ("%d %s" % (n, unit)) if unit == "B" else ("%.1f %s" % (n, unit))
-        n /= 1024.0
-    return "%.1f GB" % n
+    return downloader.human(n)
+
+
+def _dur(sec):
+    sec = int(sec or 0)
+    if not sec:
+        return ""
+    return "%d:%02d" % (sec // 60, sec % 60)
 
 
 class LinkPanel(tk.Toplevel):
 
     def __init__(self, master, store_dir, server=None, start_tab=0):
         tk.Toplevel.__init__(self, master)
-        self.title("PC · 手机 互联")
+        self.title("功能面板 · 智能工具箱")
         self.configure(bg=T.BG)
         self.geometry("%dx%d" % (W, H))
-        self.minsize(640, 560)
+        self.minsize(680, 620)
         self.store_dir = store_dir
         self.srv = server or net_server.LinkServer(store_dir)
         if server is None:
@@ -57,13 +60,29 @@ class LinkPanel(tk.Toplevel):
         self.nearby = {}
         self.cwd = os.path.expanduser("~")
         self.files = []
-        self.frame_img = None      # 手机画面（PIL）
-        self.rc_box = (24, 222, W - 24, H - 76)
+        self.frame_img = None
+        self.rc_box = (PAD, 222, W - PAD, H - 76)
         self._photo = None
+
+        # ---- 超级下载的状态 ----
+        self.dl_dir = os.path.join(os.path.expanduser("~"), "SmartToolbox", "下载")
+        os.makedirs(self.dl_dir, exist_ok=True)
+        self.url = ""
+        self.dlinfo = None       # 探测结果
+        self.dlsel = 0           # 选中的清晰度
+        self.job = None          # 正在下的任务
+        self.dlmsg = ""
+        self.popup = None        # 报错弹层 {"text": ...}
+        self.probing = False
+        self._probe_res = None
+        self._done_logged = False
 
         self.cv = tk.Canvas(self, bg=T.BG, highlightthickness=0, bd=0)
         self.cv.pack(fill="both", expand=True)
         self.cv.bind("<Button-1>", self._click)
+        self.cv.focus_set()
+        self.bind("<Key>", self._key)
+        self.bind("<Escape>", lambda e: self._close_popup())
         self.protocol("WM_DELETE_WINDOW", self._close)
 
         self._load_dir()
@@ -91,39 +110,54 @@ class LinkPanel(tk.Toplevel):
         c = Canvas(img, 1.0)
         self.hits = []
         self._paint(c)
+        if self.popup:
+            self._paint_popup(c)
         buf = io.BytesIO()
         img.save(buf, "PNG")
         self._photo = tk.PhotoImage(data=base64.b64encode(buf.getvalue()).decode())
         self.cv.delete("all")
         self.cv.create_image(0, 0, image=self._photo, anchor="nw")
 
-    def _btn(self, c, name, x0, y0, x1, y1, label, accent=False, size=10):
-        c.round((x0, y0, x1, y1), 10, fill=T.ACCENT if accent else T.CARD_2,
-                outline=None if accent else T.STROKE, width=1)
+    def _btn(self, c, name, x0, y0, x1, y1, label, accent=False, size=10, disable=False):
+        c.round((x0, y0, x1, y1), 10, fill=T.ACCENT if (accent and not disable) else T.CARD_2,
+                outline=None if (accent and not disable) else T.STROKE, width=1)
         c.text(((x0 + x1) / 2, (y0 + y1) / 2), label, size,
-               "#FFFFFF" if accent else T.TEXT, bold=True, anchor="mm")
-        self.hits.append((name, (x0, y0, x1, y1)))
+               "#FFFFFF" if (accent and not disable) else (T.MUTED if disable else T.TEXT),
+               bold=True, anchor="mm")
+        if not disable:
+            self.hits.append((name, (x0, y0, x1, y1)))
+
+    def _wrap(self, c, text, size, max_w):
+        out = []
+        for para in str(text).split("\n"):
+            line = ""
+            for ch in para:
+                if c.tw(line + ch, size) > max_w - 20:
+                    out.append(line)
+                    line = ch
+                else:
+                    line += ch
+            out.append(line)
+        return out
 
     def _paint(self, c):
-        # 标题 + 状态 + 收起
-        c.text((PAD, 20), "PC · 手机 互联", 15, T.TEXT, bold=True)
+        c.text((PAD, 20), "功能面板 · 智能工具箱", 15, T.TEXT, bold=True)
         alive = [s.name for s in self.srv.sessions if s.alive]
         status = ("已连上：" + "、".join(alive)) if alive else "等手机连进来"
         self._btn(c, "close", W - 96, 12, W - 24, 42, "收起", size=9)
         c.text((W - 108, 27), status, 9, T.SUB if alive else T.MUTED, anchor="rm")
 
-        # 页签
         x = PAD
         for i, name in enumerate(TABS):
             on = (i == self.tab)
-            c.round((x, 44, x + 78, 78), 17, fill=T.ACCENT if on else T.CARD,
+            c.round((x, 44, x + 74, 78), 17, fill=T.ACCENT if on else T.CARD,
                     outline=None if on else T.STROKE, width=1)
-            c.text((x + 39, 61), name, 10, "#FFFFFF" if on else T.SUB, bold=on, anchor="mm")
-            self.hits.append(("tab%d" % i, (x, 44, x + 78, 78)))
-            x += 86
+            c.text((x + 37, 61), name, 9.5, "#FFFFFF" if on else T.SUB, bold=on, anchor="mm")
+            self.hits.append(("tab%d" % i, (x, 44, x + 74, 78)))
+            x += 82
 
         [self._tab_pair, self._tab_transfer, self._tab_screen,
-         self._tab_remote, self._tab_log][self.tab](c)
+         self._tab_remote, self._tab_download, self._tab_log][self.tab](c)
 
     def _lines(self, c, x, y, lines, size, color, step):
         for i, s in enumerate(lines):
@@ -243,11 +277,130 @@ class LinkPanel(tk.Toplevel):
         self._frame_in(c, box, "点这里＝点手机对应的位置")
         self.hits.append(("rctap", box))
 
+    # ---------------- 超级下载 ----------------
+    def _tab_download(self, c):
+        c.text((PAD, 96), "超级下载", 13, T.TEXT, bold=True)
+        c.text((PAD + 66, 99), "给个链接，先看清能不能下、能下多大，再全速拉", 9, T.MUTED)
+
+        box = (PAD, 118, W - 148, 158)
+        c.round(box, 10, fill=T.CARD_2, outline=T.STROKE, width=1)
+        shown = self.url if self.url else "点这里，然后直接打字或 Ctrl+V 粘贴链接"
+        c.text((PAD + 14, 138), shown if len(shown) < 78 else "…" + shown[-76:],
+               10, T.TEXT if self.url else T.MUTED, anchor="lm")
+        if self.url:
+            wpx = c.tw((shown if len(shown) < 78 else "…" + shown[-76:]), 10)
+            c.line(PAD + 16 + wpx, 128, PAD + 16 + wpx, 150, T.ACCENT, 1.5)
+        self.hits.append(("urlbox", box))
+        self._btn(c, "paste", W - 138, 118, W - 82, 158, "粘贴", size=9)
+        self._btn(c, "clear", W - 74, 118, W - PAD, 158, "清空", size=9)
+
+        self._btn(c, "probe", PAD, 168, 140, 202, "检测" if not self.probing else "检测中…",
+                  accent=True, disable=self.probing)
+        c.text((152, 185), "先探一遍：视频页会列出清晰度，直链会报出真实大小；打不开就把原始报错弹出来",
+               9, T.MUTED, anchor="lm")
+
+        y = 216
+        info = self.dlinfo
+        if info:
+            title = info.get("title") or ""
+            c.text((PAD, y), title if len(title) <= 52 else title[:50] + "…",
+                   11, T.TEXT, bold=True)
+            src = info.get("extractor") or ("文件" if info.get("kind") == "file" else "")
+            extra = " · ".join([x for x in [src,
+                                            ("时长 " + _dur(info.get("duration"))) if info.get("duration") else "",
+                                            info.get("ctype") or ""] if x])
+            c.text((PAD, y + 18), extra, 9, T.SUB)
+            yy = y + 42
+            opts = info.get("options") or []
+            for i, o in enumerate(opts[:6]):
+                on = (i == self.dlsel)
+                c.round((PAD, yy, W - PAD, yy + 26), 8,
+                        fill=T.ACCENT_SOFT if on else T.CARD,
+                        outline=T.ACCENT if on else T.STROKE, width=1)
+                c.draw.ellipse([PAD + 12, yy + 9, PAD + 20, yy + 17],
+                               outline=T.ACCENT if on else T.SUB, width=1,
+                               fill=T.ACCENT if on else None)
+                c.text((PAD + 30, yy + 13), o.get("label") or "", 9.5,
+                       T.TEXT if on else T.SUB, anchor="lm")
+                self.hits.append(("dopt%d" % i, (PAD, yy, W - PAD, yy + 26)))
+                yy += 30
+            sel = opts[self.dlsel] if opts else {}
+            need = sel.get("size") or 0
+            free = downloader.disk_free(self.dl_dir)
+            okroom = (not need) or free > need * 1.05
+            c.text((PAD, yy + 8), "预计占用：%s" % (_size(need) if need else "大小未知（下起来才知道）"),
+                   10, T.TEXT if okroom else T.ACCENT, bold=True)
+            c.text((PAD + 300, yy + 8), "磁盘剩余：%s" % _size(free), 10,
+                   T.SUB if okroom else T.ACCENT)
+            ybtn = yy + 26
+        else:
+            c.round((PAD, y, W - PAD, y + 116), 12, fill=T.CARD, outline=T.STROKE, width=1)
+            c.text((PAD + 16, y + 22), "还没检测", 10, T.TEXT, bold=True)
+            for i, s in enumerate([
+                    "1. 粘一个视频页或文件直链进来（B 站、YouTube、抖音、任意下载直链都行）",
+                    "2. 点「检测」：能下会列出清晰度和预估大小；不能下会弹原始报错",
+                    "3. 选一档 → 点「开始下载」，多线程抢带宽，速度 / 剩余时间看下面"]):
+                c.text((PAD + 16, y + 46 + i * 22), s, 9, T.SUB)
+            ybtn = y + 132
+
+        busy = bool(self.job and self.job.running)
+        self._btn(c, "go", PAD, ybtn, 148, ybtn + 36, "开始下载", accent=True, disable=busy)
+        self._btn(c, "cancel_dl", 158, ybtn, 240, ybtn + 36, "取消", disable=not busy)
+        self._btn(c, "open_dl", 250, ybtn, 380, ybtn + 36, "打开下载文件夹", size=9)
+
+        py = ybtn + 50
+        bar = (PAD, py, W - PAD, py + 12)
+        c.round((bar[0], bar[1], bar[2], bar[3]), 6, fill=T.CARD_2)
+        job = self.job
+        if job and job.total:
+            k = min(1.0, job.done / float(job.total))
+            c.round((bar[0], bar[1], bar[0] + max(2, (bar[2] - bar[0]) * k), bar[3]), 6, fill=T.ACCENT)
+            c.text((PAD, py + 20), "%s  ·  %.1f%%  ·  %s / %s  ·  %s/s  ·  剩 %s"
+                   % (job.status, k * 100, _size(job.done), _size(job.total),
+                      _size(job.speed), _dur(job.eta) or "—"), 9, T.TEXT)
+        elif job:
+            c.text((PAD, py + 20), "%s  ·  %s%s" % (job.status, _size(job.done),
+                                                    ("  ·  " + _size(job.speed) + "/s") if job.speed else ""),
+                   9, T.TEXT)
+        else:
+            c.text((PAD, py + 20), self.dlmsg or "下好的文件存到：%s" % self.dl_dir, 9, T.MUTED)
+
+        msg = ""
+        color = T.SUB
+        if self.popup:
+            msg = self.popup.get("text") or ""
+        elif job and job.status == "失败":
+            msg = "失败：" + (job.error or "")
+            color = T.ACCENT
+        elif job and job.status == "完成":
+            msg = "已保存：" + (job.path or job.dir)
+            color = T.TEXT
+        if msg:
+            area = (PAD, py + 40, W - PAD, H - 24)
+            c.round(area, 10, fill=T.CARD, outline=T.STROKE, width=1)
+            for i, line in enumerate(self._wrap(c, msg, 9, area[2] - area[0])[:6]):
+                c.text((area[0] + 12, area[1] + 14 + i * 16), line, 9, color)
+
     # ---------------- 记录 ----------------
     def _tab_log(self, c):
         c.round((PAD, 100, W - PAD, H - 36), 14, fill=T.CARD, outline=T.STROKE, width=1)
-        lines = self.logs[-22:] or ["（这次还没干活）"]
+        lines = self.logs[-24:] or ["（这次还没干活）"]
         self._lines(c, PAD + 16, 118, lines, 9, T.TEXT, 18)
+
+    # ---------------- 报错弹层 ----------------
+    def _paint_popup(self, c):
+        bw, bh = W - 120, 260
+        x0, y0 = (W - bw) / 2, (H - bh) / 2
+        scrim = Image.new("RGBA", (W, H), (0, 0, 0, 150))
+        c.img.paste(scrim, (0, 0), scrim)
+        c.round((x0, y0, x0 + bw, y0 + bh), 16, fill="#1B2536", outline=T.ACCENT, width=1.5)
+        c.text((x0 + 22, y0 + 20), "链接打不开", 13, T.ACCENT, bold=True)
+        c.text((x0 + 22, y0 + 44), "下面是原始报错，照着这条找 bug：", 9, T.SUB)
+        lines = self._wrap(c, self.popup.get("text") or "", 9, bw - 44)[:8]
+        for i, s in enumerate(lines):
+            c.text((x0 + 22, y0 + 68 + i * 17), s, 9, T.TEXT)
+        self._btn(c, "closepop", x0 + bw - 130, y0 + bh - 52, x0 + bw - 22, y0 + bh - 18,
+                  "知道了", accent=True)
 
     # ---------------- 画面贴进图里 ----------------
     def _frame_in(self, c, box, hint):
@@ -261,19 +414,106 @@ class LinkPanel(tk.Toplevel):
         c.img.paste(im, (int((box[0] + box[2]) / 2 - im.width / 2),
                          int((box[1] + box[3]) / 2 - im.height / 2)))
 
+    # ---------------- 键盘 ----------------
+    def _key(self, e):
+        if self.tab != 4 or self.popup:
+            return
+        if e.keysym == "BackSpace":
+            self.url = self.url[:-1]
+        elif e.keysym in ("Return", "KP_Enter"):
+            self._probe()
+            return
+        elif e.keysym in ("v", "V") and (e.state & 4):
+            self._paste()
+            return
+        elif len(e.char) == 1 and e.char.isprintable():
+            self.url = (self.url + e.char)[:400]
+        else:
+            return
+        self.redraw()
+
+    def _paste(self):
+        try:
+            txt = self.clipboard_get()
+        except Exception:
+            self.dlmsg = "剪贴板里没有文字"
+            self.redraw()
+            return
+        self.url = (txt or "").strip().split("\n")[0][:400]
+        self.dlinfo = None
+        self.dlmsg = ""
+        self.redraw()
+
+    # ---------------- 探测 / 下载 ----------------
+    def _probe(self):
+        url = (self.url or "").strip()
+        if not url:
+            self._error("链接是空的：先把地址打进来，或点「粘贴」")
+            return
+        if self.probing:
+            return
+        self.probing = True
+        self.dlinfo = None
+        self.dlmsg = "正在探测…"
+        self.redraw()
+
+        def work():
+            try:
+                self._probe_res = downloader.probe(url)
+            except Exception as ex:
+                self._probe_res = {"ok": False, "error": "%s: %s" % (type(ex).__name__, ex)}
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _error(self, text):
+        self.popup = {"text": text}
+        self._log("报错：" + str(text).split("\n")[0])
+        self.redraw()
+
+    def _close_popup(self):
+        if self.popup:
+            self.popup = None
+            self.redraw()
+
+    def _start_download(self):
+        if not self.dlinfo:
+            self._error("还没检测：先点「检测」，看清能下什么再点开始")
+            return
+        opts = self.dlinfo.get("options") or []
+        if not opts:
+            self._error("这次探测没给出可下的格式")
+            return
+        o = opts[self.dlsel]
+        fmt = o.get("id") or "best"
+        if self.dlinfo.get("kind") == "file":
+            fmt = "direct"
+        job = downloader.Job(self.dlinfo["url"], self.dl_dir, fmt_id=fmt,
+                             name_hint=self.dlinfo.get("title") or "",
+                             threads=8, merge=bool(o.get("need_merge")))
+        self.job = job
+        job.start()
+        self._log("开始下载：%s（%s）" % (self.dlinfo.get("title"), o.get("label")))
+        self.redraw()
+
     # ---------------- 交互 ----------------
     def _click(self, event):
         for name, (x0, y0, x1, y1) in reversed(self.hits):
             if x0 <= event.x <= x1 and y0 <= event.y <= y1:
+                if self.popup and name != "closepop":
+                    return
                 self._act(name, event)
                 return
 
     def _act(self, name, event):
+        if name == "closepop":
+            self._close_popup()
+            return
         if name == "close":
             self._close()
             return
         if name.startswith("tab"):
             self.tab = int(name[3:])
+            self.cv.focus_set()
             self.redraw()
             return
         if name == "newcode":
@@ -331,6 +571,48 @@ class LinkPanel(tk.Toplevel):
             if 0 <= nx <= 1 and 0 <= ny <= 1:
                 sess.send({"t": "input", "kind": "tap", "x": nx, "y": ny})
                 self._log("遥控手机：点了 (%.2f, %.2f)" % (nx, ny))
+            return
+        if name == "urlbox":
+            try:
+                self.focus_force()
+            except Exception:
+                pass
+            self.cv.focus_force()
+            self.cv.focus_set()
+            self.dlmsg = "输入框已就绪：直接打字，或按 Ctrl+V 粘贴"
+            self.redraw()
+            return
+        if name == "paste":
+            self._paste()
+            return
+        if name == "clear":
+            self.url = ""
+            self.dlinfo = None
+            self.dlmsg = ""
+            self.redraw()
+            return
+        if name == "probe":
+            self._probe()
+            return
+        if name.startswith("dopt"):
+            i = int(name[4:])
+            opts = (self.dlinfo or {}).get("options") or []
+            if 0 <= i < len(opts):
+                self.dlsel = i
+                self.redraw()
+            return
+        if name == "go":
+            self._start_download()
+            return
+        if name == "cancel_dl":
+            if self.job:
+                self.job.cancel()
+                self._log("已取消下载")
+            self.redraw()
+            return
+        if name == "open_dl":
+            self._open_dir(self.dl_dir)
+            return
 
     def _send(self, path):
         sess = self.srv.first_session()
@@ -385,6 +667,28 @@ class LinkPanel(tk.Toplevel):
                 changed = True
             except Exception:
                 pass
+
+        if self.probing and self._probe_res is not None:
+            res = self._probe_res
+            self._probe_res = None
+            self.probing = False
+            if res.get("ok"):
+                self.dlinfo = res
+                self.dlsel = 0
+                self.dlmsg = ""
+                self._log("探测成功：%s（%d 个选项）" % (res.get("title"), len(res.get("options") or [])))
+            else:
+                self.dlinfo = None
+                self._error(res.get("error") or "未知错误")
+            changed = True
+
+        if self.job and self.job.status == "完成" and not self._done_logged:
+            self._done_logged = True
+            self._log("下载完成：" + os.path.basename(self.job.path or ""))
+        if self.job and self.job.status in ("准备中", "下载中", "合并中"):
+            self._done_logged = False
+            changed = True
+
         if changed:
             self.redraw()
         self.after(250, self._poll)
@@ -419,9 +723,15 @@ class LinkPanel(tk.Toplevel):
 
     def switch(self, idx):
         self.tab = max(0, min(len(TABS) - 1, idx))
+        self.cv.focus_set()
         self.redraw()
 
     def _close(self):
+        try:
+            if self.job:
+                self.job.cancel()
+        except Exception:
+            pass
         try:
             self.srv.stop()
         except Exception:
