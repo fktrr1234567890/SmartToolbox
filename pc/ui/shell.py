@@ -10,22 +10,16 @@ import tkinter as tk
 import base64
 import io
 import os
-import subprocess
-import sys
-import webbrowser
 
 from . import render
 from . import theme as T
 from .link_panel import LinkPanel
+from .sound_panel import SoundPanel
 
 # 首页只有一张「功能面板」卡 → 打开面板的第一个页签（里面再切）
 FEATURE_TABS = {
     "feat:panel": 0,
 }
-
-# 「音为有你」两边仓库（电脑端 / 手机端）
-SOUND_PC = "https://github.com/fktrr1234567890/Sound-for-you-PC"
-SOUND_MOBILE = "https://github.com/fktrr1234567890/Sound-for-you-Mobile"
 
 WIDTH = 860
 HEIGHT = 700
@@ -41,6 +35,7 @@ class Shell(object):
         self.hits = []
         self._photo = None
         self._link = None
+        self._sound = None
         self.store_dir = os.path.join(os.path.expanduser("~"), "SmartToolbox", "received")
 
         root.title("智能工具箱")
@@ -115,18 +110,11 @@ class Shell(object):
 
     # ---------- 音为有你 ----------
     def open_sound(self):
-        """电脑上装的是 Sound for you 就用它打开，没装就开仓库页"""
-        for exe in ("SoundForYou.exe", "SoundForYou", "sound-for-you"):
-            try:
-                subprocess.Popen([exe], cwd=os.path.expanduser("~"))
-                return
-            except Exception:
-                pass
-        url = SOUND_PC if sys.platform.startswith("win") else SOUND_MOBILE
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
+        """音为有你：应用内面板（七项功能，本机 ffmpeg 干活），不再跳仓库"""
+        if self._sound is not None and self._sound.winfo_exists():
+            self._sound.lift()
+            return
+        self._sound = SoundPanel(self.root)
 
     def _flash(self):
         self.cv.create_rectangle(0, 0, WIDTH, HEIGHT, outline="#C8332B", width=3)
