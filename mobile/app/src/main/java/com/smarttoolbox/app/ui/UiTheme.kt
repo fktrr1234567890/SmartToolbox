@@ -8,7 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 
 /**
- * 全应用一套颜色和画法：四个板块、底部毛玻璃栏、抽屉、占位按钮都从这里取，
+ * 全应用一套颜色和画法：四个板块、底部毛玻璃栅、抽屉、占位按钮、真功能卡片都从这里取，
  * 改颜色只需要改这一个文件，跟电脑端 pc/ui/theme.py 里的值一一对应。
  */
 object UiTheme {
@@ -21,6 +21,7 @@ object UiTheme {
     const val STROKE = 0xFF24304A.toInt()      // 描边
     const val TEXT = 0xFFE9EDF4.toInt()        // 主文字
     const val SUB = 0xFF93A0B4.toInt()         // 次要文字
+    const val MUTED = 0xFF6B7A90.toInt()       // 更淡的说明字（跟电脑端一样）
     const val ACCENT = 0xFFC8332B.toInt()      // 主题红
     const val ACCENT_SOFT = 0x26C8332B.toInt() // 主题红的淡底（选中态）
     const val WARN = 0xFFE0453A.toInt()        // 未完成
@@ -29,8 +30,8 @@ object UiTheme {
     const val GLASS_LINE = 0x33FFFFFF.toInt()  // 毛玻璃上沿高光
 
     // ---------- 尺寸（dp） ----------
-    const val BAR_H = 78f        // 底部栏高
-    const val BAR_RADIUS = 26f   // 底部栏圆角
+    const val BAR_H = 78f        // 底部栅高
+    const val BAR_RADIUS = 26f   // 底部栅上圆角
     const val PAGE_PAD = 20f
     const val BTN_H = 92f        // 占位按钮高
     const val BTN_RADIUS = 18f
@@ -63,23 +64,27 @@ object UiTheme {
         c.drawRoundRect(RectF(l, t, r, b), radius, radius, p)
     }
 
-    /** 只有上面两个角是圆的 */
+    /** 只要上面两个角是圆的（底部栅用） */
     fun fillTopRound(c: Canvas, l: Float, t: Float, r: Float, b: Float, radius: Float, color: Int) {
+        val path = Path()
+        path.addRoundRect(
+            RectF(l, t, r, b), floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f),
+            Path.Direction.CW
+        )
         p.reset()
         p.isAntiAlias = true
         p.style = Paint.Style.FILL
         p.color = color
-        c.drawPath(topRoundPath(l, t, r, b, radius), p)
+        c.drawPath(path, p)
     }
 
-    /** 四角都圆的路（浮起来的栏用这个，跟电脑端一致） */
+    /** 四角都圆的路（浮起来的栅用这个，跟电脑端一致） */
     fun roundPath(l: Float, t: Float, r: Float, b: Float, radius: Float): Path {
         val path = Path()
         path.addRoundRect(RectF(l, t, r, b), radius, radius, Path.Direction.CW)
         return path
     }
 
-    /** 只有上面两个角是圆的路 */
     fun topRoundPath(l: Float, t: Float, r: Float, b: Float, radius: Float): Path {
         val path = Path()
         path.addRoundRect(
