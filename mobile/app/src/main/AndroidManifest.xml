@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 启动页当桌面入口：点图标 → SplashTheme 深蓝先铺满 → 显示图标和标语 → 2 秒后去权限页 -->
+<!-- package 已移到 app/build.gradle.kts 的 namespace（AGP 8 要求） -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    package="com.smarttoolbox.app">
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- 五项权限：存储 / 位置信息 / 麦克风 / 悬浮窗 / 消息（通知） -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />

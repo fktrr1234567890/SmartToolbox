@@ -1,0 +1,79 @@
+name: Android APK
+
+# 推 main（改了 mobile/ 下任何东西）就编一次；打 mobile-v* 的 tag 时，
+# 除了编包，还会把 apk 发成 Release，并同步进 build-mobile 打包分支。
+on:
+  push:
+    branches: [main]
+    tags: ["mobile-v*"]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+
+      - name: 编译 debug + release
+        working-directory: mobile
+        run: gradle --no-daemon assembleDebug assembleRelease
+
+      - name: 整理产物名
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' mobile/app/build.gradle.kts)
+          mkdir -p out
+          cp mobile/app/build/outputs/apk/debug/app-debug.apk "out/SmartToolbox-Mobile-v${VERSION}-debug.apk"
+          cp mobile/app/build/outputs/apk/release/app-release.apk "out/SmartToolbox-Mobile-v${VERSION}.apk"
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartToolbox-Mobile-apk
+          path: out/*.apk
+
+      - name: 发 Release（打 tag 时）
+        if: startsWith(github.ref, 'refs/tags/mobile-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          body: |
+            手机端安装包，自动构建。
+            - `*-debug.apk`：debug 签名，直接装就能用
+            - `*.apk`：release（配置了签名密钥就是正式签名，否则是 debug 签名兜底）
+
+      - name: 同步进 build-mobile 打包分支（打 tag 时）
+        if: startsWith(github.ref, 'refs/tags/mobile-v')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin build-mobile
+          git checkout build-mobile
+          mkdir -p packages/mobile
+          cp out/*.apk packages/mobile/
+          {
+            echo "# 手机端打包产物"
+            echo
+            echo "由 GitHub Actions 自动生成，来源 tag：${GITHUB_REF_NAME}"
+            echo
+            ls -1 packages/mobile/*.apk | sed 's#packages/mobile/#- #'
+          } > packages/mobile/README.md
+          git add packages/mobile
+          git commit -m "打包：${GITHUB_REF_NAME} 的 apk" || echo "产物没变化，跳过提交"
+          git push origin build-mobile
