@@ -21,8 +21,8 @@ import java.io.File
 
 /**
  * 「音为有你」：应用内完整功能，不再跳仓库。
- * 音频修复 / 转格式 / 修复错误格式 / 修复编码 / 提取音频 / 器乐分离 / 剪辑，
- * 全部用手机自带的编解码器跑，不联网、不消耗额度。
+ * 音频修复 / 转格式（真 MP3） / 修复错误格式 / 修复编码 / 提取音频 / 器乐分离 / 剪辑，
+ * 全部在手机本地跑（系统编解码器 + 内置 LAME），不联网、不消耗额度。
  */
 class SoundActivity : Activity() {
 
@@ -56,7 +56,7 @@ class SoundActivity : Activity() {
         val tip = txt("音频修复 · 转格式 · 修复错误格式 · 修复编码 · 提取音频 · 器乐分离 · 剪辑", 11f, UiTheme.SUB)
         tip.setPadding(0, d(4), 0, d(4))
         col.addView(tip)
-        val tip2 = txt("全部在手机本地跑（系统编解码器），不联网、不消耗额度", 11f, UiTheme.MUTED)
+        val tip2 = txt("全部在手机本地跑（系统编解码器 + 内置 LAME），不联网、不消耗额度", 11f, UiTheme.MUTED)
         tip2.setPadding(0, d(2), 0, d(12))
         col.addView(tip2)
 
@@ -69,7 +69,7 @@ class SoundActivity : Activity() {
         col.addView(row0)
 
         addBtn(col, "音频修复", SoundEngine.REPAIR, false)
-        addBtn(col, "转格式（M4A）", SoundEngine.MP3, false)
+        addBtn(col, "转格式（真 MP3 192k）", SoundEngine.MP3, false)
         addBtn(col, "修复错误格式", SoundEngine.FIXFMT, false)
         addBtn(col, "修复编码", SoundEngine.FIXENC, false)
         addBtn(col, "提取音频（从视频）", SoundEngine.EXTRACT, true)
@@ -185,7 +185,8 @@ class SoundActivity : Activity() {
         }
         busy = true
         log("开始：" + label(kind) + " …")
-        val outFile = File(outDir, base + "_" + kind + ".m4a")
+        val ext = if (kind == SoundEngine.MP3) "mp3" else "m4a"
+        val outFile = File(outDir, base + "_" + kind + "." + ext)
         SoundEngine.run(this, kind, input, outFile, start, end, { line ->
             if (line.isNotBlank()) main.post { log(line.trim().take(160)) }
         }, { ok, err ->
