@@ -17,7 +17,8 @@ android {
         versionName = "0.1.0"
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DANDROID_STL=none")
+                // prefab 里的 libmp3lame 是 c++_shared 编的，必须用共享 STL
+                arguments += listOf("-DANDROID_STL=c++_shared")
             }
         }
         ndk {
