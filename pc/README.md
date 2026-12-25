@@ -1,31 +1,36 @@
 # 电脑端 / PC
 
-智能工具箱电脑端源码目录。
+智能工具箱电脑端源码目录（Python + tkinter，零第三方依赖）。
 
-- 技术栈：待定
+- 启动页：`splash.py`，约 2 秒，图标 + 「让功能变为免费」
+- 入口示例：`main.py`
 - 打包产物：请到 `build-pc` 分支的 `packages/pc/` 目录取
 
-## 应用图标
+## 启动页怎么用
 
-图标不在仓库里存位图，打包前生成：
+```python
+from splash import show_then
+from main import build_main_window
+
+show_then(build_main_window, duration_ms=2000)   # 2 秒后自动进主界面
+```
+
+- `duration_ms`：停留时长，默认 2000
+- `SLOGAN`：那行字，改 `splash.py` 顶部常量
+- 主界面就是 `build_main_window(root)`，root 直接拿来用，不要再 `tk.Tk()`
+- 图标、卡片、字体全部画布现画，不读图片，也不需要 Pillow
+
+直接跑：`python3 main.py`
+
+## 应用图标（打 exe 用）
 
 ```bash
 pip install pillow
 python3 icons/make_icon.py --deploy
 ```
 
-跑完会得到：
-
-| 文件 | 用途 |
-| --- | --- |
-| `pc/assets/icon/SmartToolbox.ico` | Windows exe 图标 / 快捷方式 / 任务栏（内含 16、32、48、64、128、256 六档） |
-| `pc/assets/icon/SmartToolbox-256.png` | 窗口标题栏、关于页 |
-| `pc/assets/icon/SmartToolbox-512.png` | 安装程序、宣传图 |
-
-打包时把图标指向 `.ico`，例如 PyInstaller：
+生成 `pc/assets/icon/SmartToolbox.ico`（16/32/48/64/128/256 六档）和 PNG，然后：
 
 ```bash
 pyinstaller --onefile --icon pc/assets/icon/SmartToolbox.ico main.py
 ```
-
-也可以直接把 `icons/icon-source.svg` 里的图形抄进你的窗口库（Tkinter / Qt 都支持从矢量或 png 加载）。
