@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 启动页主题：先把窗口涂成深蓝，避免白屏闪一下 -->
+    <!-- 应用内页面统一主题：先把窗口涂成深蓝，避免白屏闪一下 -->
+    <style name="AppTheme" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/perm_bg</item>
+        <item name="android:statusBarColor">@color/perm_bg</item>
+        <item name="android:navigationBarColor">@color/perm_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- 启动页主题 -->
     <style name="SplashTheme" parent="@android:style/Theme.NoTitleBar">
         <item name="android:windowBackground">@color/splash_bg</item>
         <item name="android:statusBarColor">@color/splash_bg</item>

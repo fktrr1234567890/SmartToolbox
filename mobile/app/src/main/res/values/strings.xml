@@ -2,4 +2,16 @@
 <resources>
     <string name="app_name">智能工具箱</string>
     <string name="splash_slogan">让功能变为免费</string>
+
+    <!-- 权限页 -->
+    <string name="perm_title">开启权限</string>
+    <string name="perm_sum_init">正在检查…</string>
+    <string name="perm_sum">已开启 %1$d/%2$d</string>
+    <string name="perm_intro">每一项都会弹出系统自己的授权窗口，不是自制弹窗；特殊情况会直接跳到系统设置里对应的那一个开关页。开完随时能在系统设置里关掉，跳过也不影响进入。</string>
+    <string name="perm_all">一键开启（逐项弹系统窗口）</string>
+    <string name="perm_enter">进入智能工具箱</string>
+    <string name="perm_skip">先跳过，稍后去系统设置里开</string>
+    <string name="perm_go">去开启</string>
+    <string name="perm_off">未开启</string>
+    <string name="perm_on">已开启</string>
 </resources>

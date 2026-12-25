@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 启动页 / 通用底色 -->
     <color name="splash_bg">#0E1422</color>
     <color name="splash_text">#E9EDF4</color>
+
+    <!-- 权限页 -->
+    <color name="perm_bg">#0E1422</color>
+    <color name="perm_row">#16202F</color>
+    <color name="perm_row_stroke">#24304A</color>
+    <color name="perm_text">#E9EDF4</color>
+    <color name="perm_sub">#93A0B4</color>
+    <color name="perm_ok">#3FBF7F</color>
+    <color name="perm_warn">#E0453A</color>
+    <color name="perm_accent">#C8332B</color>
+    <color name="white">#FFFFFF</color>
 </resources>
