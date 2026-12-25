@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动页图标卡片：和 icons/icon-source.svg 同一套底（深蓝圆角 + 竖向渐变） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="34dp" />
+    <gradient
+        android:angle="270"
+        android:startColor="#2C3A54"
+        android:endColor="#0E1422"
+        android:type="linear" />
+</shape>
