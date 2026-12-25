@@ -28,8 +28,8 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
- * 「超级下载」手机版，三步：检测 → 选一档（先看到预计占用） → 全速下。
- * 直链报真实大小、能不能多线程；网页会把页里能直接下的视频列出来；
+ * 「超级下载」手机版：检测 → 选一档（先看到预计占用） → 全速下。
+ * 直链报真实大小、能不能多线程；网页把页里能直接下的视频列出来；
  * 打不开就把原始报错原样弹出来。
  */
 class DownloadPage(private val act: Activity) : FrameLayout(act) {
@@ -69,9 +69,9 @@ class DownloadPage(private val act: Activity) : FrameLayout(act) {
         back.setOnClickListener { hide() }
         col.addView(back)
         col.addView(txt("超级下载", 24f, UiTheme.TEXT, true))
-        col.addView(txt("给个链接，先看清能不能下、能下多大，再全速拉", 12f, UiTheme.SUB)).also {
-            (col.getChildAt(col.childCount - 1) as TextView).setPadding(0, d(4), 0, d(14))
-        }
+        val tip = txt("给个链接，先看清能不能下、能下多大，再全速拉", 12f, UiTheme.SUB)
+        tip.setPadding(0, d(4), 0, d(14))
+        col.addView(tip)
 
         urlIn.hint = "粘贴视频页或文件直链"
         urlIn.setTextSize(13f)
@@ -252,9 +252,15 @@ class DownloadPage(private val act: Activity) : FrameLayout(act) {
 
     private fun renderOpts() {
         optBox.removeAllViews()
-        val p = probe ?: run { sizeTxt.text = ""; return }
+        val p = probe
+        if (p == null) {
+            sizeTxt.text = ""
+            return
+        }
         optBox.addView(txt(p.title.take(42), 14f, UiTheme.TEXT, true))
-        optBox.addView(txt(p.source, 11f, UiTheme.SUB).also { it.setPadding(0, d(2), 0, d(8)) })
+        val src = txt(p.source, 11f, UiTheme.SUB)
+        src.setPadding(0, d(2), 0, d(8))
+        optBox.addView(src)
         p.opts.forEachIndexed { i, o ->
             val on = i == sel
             val row = LinearLayout(act)
@@ -268,7 +274,10 @@ class DownloadPage(private val act: Activity) : FrameLayout(act) {
             row.background = g
             row.addView(txt(if (on) "● " else "○ ", 10f, if (on) UiTheme.ACCENT else UiTheme.SUB))
             row.addView(txt(o.label, 12f, if (on) UiTheme.TEXT else UiTheme.SUB, on))
-            row.setOnClickListener { sel = i; renderOpts() }
+            row.setOnClickListener {
+                sel = i
+                renderOpts()
+            }
             val prm = LinearLayout.LayoutParams(-1, -2)
             prm.bottomMargin = d(8)
             optBox.addView(row, prm)
@@ -305,26 +314,27 @@ class DownloadPage(private val act: Activity) : FrameLayout(act) {
         statusTxt.text = "正在探测…"
         renderOpts()
         thread {
-            val r = try {
-                Result.success(probeUrl(u))
+            var ok: Probe? = null
+            var err: String? = null
+            try {
+                ok = probeUrl(u)
             } catch (e: Exception) {
-                Result.failure<String>(e)
+                err = e.message ?: e.toString()
             }
+            val p = ok
+            val msg = err
             main.post {
-                val res = r
-                if (res.isSuccess) {
-                    probe = probeUrl2(res.getOrNull())
+                if (p != null) {
+                    probe = p
                     sel = 0
                     statusTxt.text = "检测完成，选一档就能下"
                     renderOpts()
                 } else {
-                    fail(res.exceptionOrNull()?.message ?: "未知错误")
+                    fail(msg ?: "未知错误")
                 }
             }
         }
     }
-
-    private fun probeUrl2(p: Probe?): Probe = p!!
 
     private fun conn(u: String, method: String = "GET", range: String? = null): HttpURLConnection {
         val c = URL(u).openConnection() as HttpURLConnection
@@ -395,7 +405,7 @@ class DownloadPage(private val act: Activity) : FrameLayout(act) {
         }
         if (seen.isEmpty()) {
             throw Exception(
-                "这个地址返回的是网页（HTTP 200 · 前 " + human(n.toLong()) + "），页里没找到能直接下的视频。\n" +
+                "这个地址返回的是网页（HTTP 200 · 已读前 " + human(n.toLong()) + "），页里没找到能直接下的视频。\n" +
                     "B 站 / YouTube / 抖音这类要解析的站，请在电脑端「超级下载」里下（那边用 yt-dlp，能列清晰度）。"
             )
         }
@@ -460,7 +470,10 @@ class DownloadPage(private val act: Activity) : FrameLayout(act) {
         try {
             if (j.opt.ranges) multi(j, 4) else single(j)
             if (j.dead) {
-                main.post { statusTxt.text = "已取消"; goBtn.alpha = 1f }
+                main.post {
+                    statusTxt.text = "已取消"
+                    goBtn.alpha = 1f
+                }
                 return
             }
             val sec = ((System.currentTimeMillis() - started) / 1000.0).coerceAtLeast(0.1)
