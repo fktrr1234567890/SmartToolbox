@@ -58,6 +58,12 @@
             android:name=".MainActivity"
             android:exported="false" />
 
+        <!-- 音为有你：应用内完整功能（本地 FFmpeg） -->
+        <activity
+            android:name=".SoundActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme" />
+
         <!-- 把接收文件夹里的文件借给别的应用打开（只读、只限 received） -->
         <provider
             android:name=".provider.FileShareProvider"

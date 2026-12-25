@@ -2,13 +2,11 @@ package com.smarttoolbox.app
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.Toast
 import com.smarttoolbox.app.net.Link
 import com.smarttoolbox.app.page.BasePage
 import com.smarttoolbox.app.page.DownloadPage
@@ -23,7 +21,7 @@ import com.smarttoolbox.app.ui.UiTheme
 
 /**
  * 主界面外壳：底部一条毛玻璃栏四个板块，只有首页能拉出侧边栏。
- * 首页点：功能面板 → 互联页；超级下载 → 下载页；音为有你 → 拉起那个应用。
+ * 首页点：功能面板 → 互联页；超级下载 → 下载页；音为有你 → 应用内的音为有你页。
  */
 class MainActivity : Activity() {
 
@@ -139,23 +137,9 @@ class MainActivity : Activity() {
         dp.show()
     }
 
-    /** 「音为有你」：装了就拉起应用，没装就打开它的仓库页 */
+    /** 「音为有你」：直接进应用内页面，不跳网页，也不靠装别的应用 */
     private fun openSound() {
-        val i = packageManager.getLaunchIntentForPackage("com.fky.soundforyou")
-        if (i != null) {
-            startActivity(i)
-            return
-        }
-        try {
-            startActivity(
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://github.com/fktrr1234567890/Sound-for-you-Mobile")
-                )
-            )
-        } catch (e: Exception) {
-            Toast.makeText(this, "没装「音为有你」，也没有能开网页的浏览器", Toast.LENGTH_SHORT).show()
-        }
+        startActivity(Intent(this, SoundActivity::class.java))
     }
 
     private fun select(index: Int) {

@@ -32,9 +32,15 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    packaging {
+        // ffmpeg-kit 里带了一堆 so 与 license，重复的那份不打包
+        resources.excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*")
+    }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // 「音为有你」：手机本地音视频处理引擎（音频修复 / 转格式 / 提取 / 分离 / 剪辑）
+    implementation("com.arthenica:ffmpeg-kit-full-gpl:6.0-2.LTS")
 }
