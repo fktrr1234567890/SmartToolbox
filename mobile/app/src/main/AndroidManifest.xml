@@ -23,6 +23,14 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 互联：局域网里找电脑、传文件、投屏 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -49,5 +57,32 @@
         <activity
             android:name=".MainActivity"
             android:exported="false" />
+
+        <!-- 把接收文件夹里的文件借给别的应用打开（只读、只限 received） -->
+        <provider
+            android:name=".provider.FileShareProvider"
+            android:authorities="com.smarttoolbox.app.share"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
+        <!-- 手机画面投到电脑：抓屏必须是前台服务 -->
+        <service
+            android:name=".service.ScreenCast"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- 电脑遥控手机：用户要在系统「无障碍」里手动打开这一个 -->
+        <service
+            android:name=".service.RemoteService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/remote_service" />
+        </service>
     </application>
 </manifest>

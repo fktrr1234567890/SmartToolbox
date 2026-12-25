@@ -14,4 +14,7 @@
     <string name="perm_go">去开启</string>
     <string name="perm_off">未开启</string>
     <string name="perm_on">已开启</string>
+
+    <!-- 互联：电脑遥控手机要的无障碍服务说明 -->
+    <string name="remote_service_desc">让同一 Wi-Fi 下的电脑点这台手机：只做点击、滑动、返回/桌面/任务键，不读取屏幕内容。</string>
 </resources>
