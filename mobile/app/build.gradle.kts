@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.smarttoolbox.app"
     compileSdk = 34
+    ndkVersion = "26.3.11579264"
 
     defaultConfig {
         applicationId = "com.smarttoolbox.app"
@@ -14,6 +15,14 @@ android {
         // 版本照两边仓库对齐：手机端用 Sound-for-you-Mobile 的 0.1.0，电脑端用 Sound-for-you-PC 的 0.1.0
         versionCode = 1
         versionName = "0.1.0"
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=none")
+            }
+        }
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -32,12 +41,23 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    buildFeatures {
+        prefab = true
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    // 「音为有你」：用系统自带编解码器做转码 / 重封装 / 剪辑 / 抽伴奏，不依赖任何二进制
+    // 「音为有你」：系统自带编解码器做转码 / 重封装 / 剪辑 / 抽伴奏
     implementation("androidx.media3:media3-transformer:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
+    // 真正的 MP3 编码：LAME 3.100 静态库（prefab，编进 so）
+    implementation("com.fpliu.ndk.pkg.prefab.android.21:lame:3.100")
 }
