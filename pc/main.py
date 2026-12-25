@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """智能工具箱 · 电脑端入口示例
 
-先播约 2 秒启动界面（应用图标 + 「让功能变为免费」），再把同一个窗口交给主界面。
-换成你自己的功能页：只改 build_main_window 就行，启动页不用动。
+先播约 2 秒启动界面（应用图标 + 「让功能变为免费」），再扫一遍权限，最后进主界面。
+换成你自己的功能页：只改 build_main_window 就行，启动页和权限页不用动。
 """
 
 import tkinter as tk
 
 from splash import show_then, pick_font_family
+from permissions import gate
 
 BG = "#0E1422"
 TEXT = "#E9EDF4"
@@ -18,7 +19,7 @@ def _font(root, size):
 
 
 def build_main_window(root):
-    """启动页结束后来这里，root 就是同一个窗口，直接往里搭内容"""
+    """权限页之后来这儿，root 就是同一个窗口，直接往里搭内容"""
     root.title("智能工具箱")
     root.geometry("760x520")
     root.configure(bg=BG)
@@ -29,5 +30,10 @@ def build_main_window(root):
                    fill=TEXT, font=_font(root, 16))
 
 
+def start(root):
+    """启动页之后先过权限扫描：都齐了直接进主界面，缺什么出权限页"""
+    gate(root, build_main_window)
+
+
 if __name__ == "__main__":
-    show_then(build_main_window, duration_ms=2000)
+    show_then(start, duration_ms=2000)
