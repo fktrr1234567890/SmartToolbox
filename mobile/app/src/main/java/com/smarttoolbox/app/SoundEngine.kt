@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
-import androidx.media3.transformer.ClippingConfiguration
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
@@ -17,10 +16,10 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 「音为有你」引擎：音频修复 / 转格式 / 修复错误格式 / 修复编码 / 提取音频 / 器乐分离 / 剪辑。
+ * 「音为有你」引擎：音频修复 / 转格式（MP3） / 修复错误格式 / 修复编码 / 提取音频 / 器乐分离 / 剪辑。
  *
- * 全部用安卓自带的编解码器（Media3 Transformer）在手机本地跑：不联网、不装二进制、不消耗额度。
- * 器乐分离是一段 PCM 处理：左右声道相减，中间的人声就没了，剩伴奏。
+ * 转 MP3 走内置的 LAME（native），其余用安卓自带的编解码器（Media3 Transformer）。
+ * 全部本地跑，不联网、不消耗额度。器乐分离是一段 PCM 处理：左右声道相减，中间的人声就没了。
  */
 object SoundEngine {
 
@@ -63,20 +62,26 @@ object SoundEngine {
         log: (String) -> Unit,
         done: (Boolean, String) -> Unit
     ) {
+        // 转格式走真 MP3（LAME native）；其余走系统编解码器
+        if (kind == MP3) {
+            Mp3Encoder.encode(ctx, src, dst, log, done)
+            return
+        }
         val processors: List<AudioProcessor> =
             if (kind == SEPARATE) listOf(VocalRemover()) else emptyList()
-        val builder = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(src)))
-            .setRemoveVideo(true)
-            .setEffects(Effects(processors, emptyList()))
+        val media = MediaItem.Builder().setUri(Uri.fromFile(src))
         if (kind == CLIP && endSec > startSec) {
-            builder.setClippingConfiguration(
-                ClippingConfiguration.Builder()
+            media.setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
                     .setStartPositionMs(startSec * 1000L)
                     .setEndPositionMs(endSec * 1000L)
                     .build()
             )
         }
-        val item = builder.build()
+        val item = EditedMediaItem.Builder(media.build())
+            .setRemoveVideo(true)
+            .setEffects(Effects(processors, emptyList()))
+            .build()
         val transformer = Transformer.Builder(ctx)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
