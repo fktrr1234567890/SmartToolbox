@@ -1,19 +1,11 @@
 # -*- coding: utf-8 -*-
-"""电脑端连接服务：等手机连进来、绑定、收文件、发文件、投屏、被遥控。
+"""电脑端连接服务：等手机连进来、绑定、收文件、发文件、投屏、被遥控。"""
 
-一个类管全部：
-- TCP 45789 监听，手机连上后先 hello → pair（配对码）→ 之后就能传东西
-- UDP 45790 广播自己（手机能自动发现），同时也听手机上来的广播
-- 收文件落到 store_dir，落地前先过 convert.convert 转成通用格式
-- 投屏：手机要看电脑就一直发 JPEG 帧
-- 被遥控：手机发来的坐标直接喂给 remote.py
-
-界面只跟 events 打交道：一个线程安全的队列，外面定时取。
-"""
-
+import hashlib
 import os
 import queue
 import random
+import select
 import socket
 import threading
 import time
@@ -56,6 +48,9 @@ class Session(object):
         self.alive = True
         self.remote_ok = False
         self.lock = threading.Lock()
+        self.xfer = threading.Lock()   # 传文件期间独占，投屏帧让路
+        self.frames = 0
+        self.frames_skipped = 0
 
     def send(self, header, payload=b""):
         with self.lock:
@@ -82,20 +77,18 @@ class LinkServer(object):
         self.store_dir = store_dir
         self.name = name
         os.makedirs(store_dir, exist_ok=True)
-
         self.pair_code = self._new_code()
-        self.devices = {}          # token -> 设备名（记住的绑定）
-        self.nearby = {}           # ip -> {"name","port","at"}
+        self.devices = {}
+        self.nearby = {}
         self.sessions = []
         self.events = queue.Queue()
-        self.allow_remote = True      # 是否允许手机遥控这台电脑
-        self.phone_frame = None       # 手机传来的最后一帧画面
+        self.allow_remote = True
+        self.phone_frame = None
         self.phone_frame_at = 0.0
         self.running = False
         self._socks = []
         self._threads = []
 
-    # ---------- 给界面看的 ----------
     def emit(self, ev, **kw):
         kw["kind"] = ev
         kw["at"] = time.time()
@@ -112,15 +105,27 @@ class LinkServer(object):
         self.emit("code", code=self.pair_code)
         return self.pair_code
 
-    # ---------- 启停 ----------
     def start(self):
         if self.running:
             return
         self.running = True
+        self._clean_temps()
         self._listen_tcp()
         self._listen_udp()
         self._threads.append(threading.Thread(target=self._broadcast_loop, daemon=True))
         self._threads[-1].start()
+
+    def _clean_temps(self):
+        """清掉上次没传完的半截文件，不然越堆越多"""
+        try:
+            for f in os.listdir(self.store_dir):
+                if f.startswith(".incoming-") or f.endswith(".part"):
+                    try:
+                        os.remove(os.path.join(self.store_dir, f))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
 
     def stop(self):
         self.running = False
@@ -133,7 +138,6 @@ class LinkServer(object):
                 pass
         self._socks = []
 
-    # ---------- TCP ----------
     def _listen_tcp(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -156,7 +160,6 @@ class LinkServer(object):
             self.emit("connect", addr=addr[0])
             threading.Thread(target=self._session_loop, args=(sess,), daemon=True).start()
 
-    # ---------- UDP ----------
     def _listen_udp(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -179,23 +182,20 @@ class LinkServer(object):
             if not txt.startswith(proto.DISCOVERY_TAG):
                 continue
             if "WHO" in txt:
-                # 有手机在问：告诉它我在哪、配对码多少
                 reply = "%s|%s|%s|%d" % (proto.DISCOVERY_TAG, self.name, self.pair_code, proto.PORT)
                 try:
                     s.sendto(reply.encode("utf-8"), addr)
                 except Exception:
                     pass
             elif "HERE" in txt:
-                # 手机在自我介绍（自己发的广播要忽略）
                 parts = txt.split("|")
                 if len(parts) >= 3 and parts[2] != self.name:
-                    self.nearby[addr[0]] = {"name": parts[2], "port": int(parts[3] or 0)
-                                            if len(parts) > 3 else proto.PORT,
+                    self.nearby[addr[0]] = {"name": parts[2],
+                                            "port": int(parts[3] or 0) if len(parts) > 3 else proto.PORT,
                                             "at": time.time()}
                     self.emit("nearby", ip=addr[0], name=parts[2])
 
     def _broadcast_loop(self):
-        """每 3 秒喊一声，让手机能自动看到电脑"""
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         while self.running:
@@ -209,7 +209,6 @@ class LinkServer(object):
             time.sleep(3)
         s.close()
 
-    # ---------- 单个会话 ----------
     def _session_loop(self, sess):
         try:
             while sess.alive and self.running:
@@ -260,7 +259,6 @@ class LinkServer(object):
             return
 
         if t == "file_send":
-            # 手机要电脑上的文件：按名字找 store_dir 里的
             self._send_file(sess, h.get("name") or "")
             return
 
@@ -285,7 +283,6 @@ class LinkServer(object):
             return
 
         if t == "frame":
-            # 手机把它的画面传过来了，存一份给界面显示
             self.phone_frame = payload
             self.phone_frame_at = time.time()
             return
@@ -317,21 +314,30 @@ class LinkServer(object):
             sess.send({"t": "pong", "at": time.time()})
             return
 
-    # ---------- 文件：收 ----------
     def _recv_file(self, sess, h):
         name = os.path.basename(str(h.get("name") or "file"))
         size = int(h.get("size") or 0)
+        md5_want = str(h.get("md5") or "").lower()
         safe = "".join(c for c in name if c not in '\\/:*?"<>|') or "file"
-        tmp = os.path.join(self.store_dir, ".incoming-" + safe)
+        tmp = os.path.join(self.store_dir, ".incoming-" + safe + ".part")
         got = 0
+        digest = hashlib.md5()
         self.emit("file_start", name=safe, size=size, dir="in")
+        old_to = None
+        try:
+            old_to = sess.sock.gettimeout()
+            sess.sock.settimeout(20)
+        except Exception:
+            pass
         try:
             with open(tmp, "wb") as f:
                 while got < size:
                     hdr, chunk = proto.recv_frame(sess.sock)
                     if hdr.get("t") != "file_chunk":
-                        break
+                        # 中间插进来的投屏帧直接丢，不能把文件判死
+                        continue
                     f.write(chunk)
+                    digest.update(chunk)
                     got += len(chunk)
                     self.emit("file_progress", name=safe, got=got, size=size, dir="in")
         except Exception as e:
@@ -340,6 +346,28 @@ class LinkServer(object):
                 os.remove(tmp)
             except OSError:
                 pass
+            return
+
+        try:
+            if old_to is not None:
+                sess.sock.settimeout(old_to)
+        except Exception:
+            pass
+        if size and got != size:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            sess.send({"t": "err", "msg": "文件没收全：%d / %d 字节，重发一次" % (got, size)})
+            self.emit("log", text="没收全：%s %d/%d" % (safe, got, size))
+            return
+        if md5_want and digest.hexdigest() != md5_want:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            sess.send({"t": "err", "msg": "文件校验没过（内容坏了），重发一次"})
+            self.emit("log", text="md5 不符：%s" % safe)
             return
 
         final_src = os.path.join(self.store_dir, safe)
@@ -357,7 +385,6 @@ class LinkServer(object):
                   dir="in", from_name=safe, dir_path=out)
         sess.send({"t": "file_ok", "name": os.path.basename(out), "note": note})
 
-    # ---------- 文件：发 ----------
     def _send_file(self, sess, name):
         path = None
         for root, _dirs, files in os.walk(self.store_dir):
@@ -368,27 +395,49 @@ class LinkServer(object):
             sess.send({"t": "err", "msg": "电脑这边没找到这个文件"})
             return
         size = os.path.getsize(path)
-        sess.send({"t": "file_begin", "name": os.path.basename(path), "size": size})
-        sent = 0
-        with open(path, "rb") as f:
-            while True:
-                chunk = f.read(128 * 1024)
-                if not chunk:
-                    break
-                sess.send({"t": "file_chunk"}, chunk)
-                sent += len(chunk)
-                self.emit("file_progress", name=name, got=sent, size=size, dir="out")
+        digest = hashlib.md5()
+        try:
+            with open(path, "rb") as f0:
+                for blk in iter(lambda: f0.read(1024 * 1024), b""):
+                    digest.update(blk)
+        except Exception as e:
+            sess.send({"t": "err", "msg": "读文件失败：%s" % e})
+            return
+        with sess.xfer:      # 传文件时投屏让路
+            sess.send({"t": "file_begin", "name": os.path.basename(path),
+                       "size": size, "md5": digest.hexdigest()})
+            sent = 0
+            with open(path, "rb") as f:
+                while True:
+                    chunk = f.read(128 * 1024)
+                    if not chunk:
+                        break
+                    sess.send({"t": "file_chunk"}, chunk)
+                    sent += len(chunk)
+                    self.emit("file_progress", name=name, got=sent, size=size, dir="out")
         self.emit("file_done", name=name, size=size, note="已发到手机", dir="out", dir_path=path)
 
     def push_file(self, sess, path):
-        """界面里「发给手机」用：电脑挑好文件，先转一遍再发"""
         out, note = convert.convert(path)
         self._send_file(sess, os.path.basename(out))
 
-    # ---------- 投屏 ----------
     def _screen_loop(self, sess):
+        """发 JPEG 帧。发不出去就丢这一帧，绝不排队——排队会越来越延迟，看着就是不同步。"""
         fps = 8
+        gap = 1.0 / fps
         while sess.want_screen and sess.alive and self.running:
+            if sess.xfer.locked():
+                time.sleep(gap)
+                continue
+            try:
+                writable = select.select([], [sess.sock], [], 0)[1]
+            except Exception:
+                writable = []
+            if not writable:
+                sess.frames_skipped += 1
+                time.sleep(gap / 2)
+                continue
+            t0 = time.time()
             data, why = screen.frame_jpeg()
             if data is None:
                 sess.send({"t": "err", "msg": why})
@@ -397,9 +446,10 @@ class LinkServer(object):
                 break
             if not sess.send({"t": "frame", "w": 0, "h": 0}, data):
                 break
-            time.sleep(1.0 / fps)
+            sess.frames += 1
+            cost = time.time() - t0
+            time.sleep(max(0.0, gap - cost))
 
-    # ---------- 界面用的小工具 ----------
     def first_session(self):
         for s in self.sessions:
             if s.paired and s.alive:
