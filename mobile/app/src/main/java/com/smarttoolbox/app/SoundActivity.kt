@@ -1,6 +1,7 @@
 package com.smarttoolbox.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -21,8 +22,7 @@ import java.io.File
 
 /**
  * 「音为有你」：应用内完整功能，不再跳仓库。
- * 音频修复 / 转格式（真 MP3） / 修复错误格式 / 修复编码 / 提取音频 / 器乐分离 / 剪辑，
- * 全部在手机本地跑（系统编解码器 + 内置 LAME），不联网、不消耗额度。
+ * 每个按钮点了先弹参数弹窗，选完、确认了才跑，不会一按就开跑。
  */
 class SoundActivity : Activity() {
 
@@ -38,6 +38,9 @@ class SoundActivity : Activity() {
     private lateinit var endIn: EditText
     private var busy = false
     private var pending = ""
+    private var mp3 = true
+    private var kbps = 192
+    private var remux = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,7 +72,7 @@ class SoundActivity : Activity() {
         col.addView(row0)
 
         addBtn(col, "音频修复", SoundEngine.REPAIR, false)
-        addBtn(col, "转格式（真 MP3 192k）", SoundEngine.MP3, false)
+        addBtn(col, "转格式（MP3 / M4A）", SoundEngine.MP3, false)
         addBtn(col, "修复错误格式", SoundEngine.FIXFMT, false)
         addBtn(col, "修复编码", SoundEngine.FIXENC, false)
         addBtn(col, "提取音频（从视频）", SoundEngine.EXTRACT, true)
@@ -129,18 +132,112 @@ class SoundActivity : Activity() {
         t.gravity = Gravity.CENTER_VERTICAL
         t.setPadding(d(14), 0, d(14), 0)
         boxed(t, UiTheme.CARD)
-        t.setOnClickListener { choose(kind, video) }
+        t.setOnClickListener { askOptions(kind, video) }
         val lp = LinearLayout.LayoutParams(-1, d(46))
         lp.bottomMargin = d(8)
         col.addView(t, lp)
     }
 
-    private fun choose(kind: String, video: Boolean) {
+    /** 每个按钮点了先问清楚要什么参数，绝不直接开跑 */
+    private fun askOptions(kind: String, video: Boolean) {
         if (busy) {
             toast("上一个还在跑，等它完")
             return
         }
-        pending = kind
+        when (kind) {
+            SoundEngine.MP3 -> {
+                val items = arrayOf(
+                    "MP3 · 320k（音质最高，文件最大）",
+                    "MP3 · 192k（推荐）",
+                    "MP3 · 128k（省空间）",
+                    "M4A · 系统 AAC（兼容性最好）"
+                )
+                AlertDialog.Builder(this)
+                    .setTitle("转格式：先选输出")
+                    .setItems(items) { _, i ->
+                        when (i) {
+                            0 -> { mp3 = true; kbps = 320 }
+                            1 -> { mp3 = true; kbps = 192 }
+                            2 -> { mp3 = true; kbps = 128 }
+                            else -> mp3 = false
+                        }
+                        pending = if (mp3) SoundEngine.MP3 else SoundEngine.TRANSCODE
+                        pickFile(video)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+            SoundEngine.CLIP -> {
+                AlertDialog.Builder(this)
+                    .setTitle("剪辑：确认范围")
+                    .setMessage("按上面填的起点 / 终点（秒）来剪，剪完输出 M4A。\n" +
+                        "起点 " + (startIn.text.toString().trim().ifBlank { "0" }) +
+                        " 秒，终点 " + (endIn.text.toString().trim().ifBlank { "没填" }) + " 秒。")
+                    .setPositiveButton("选文件并开剪") { _, _ ->
+                        pending = kind
+                        pickFile(video)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+            SoundEngine.REPAIR, SoundEngine.FIXFMT, SoundEngine.EXTRACT -> {
+                AlertDialog.Builder(this)
+                    .setTitle(label(kind))
+                    .setMessage(describe(kind))
+                    .setPositiveButton("直接搬音轨（快、无损）") { _, _ ->
+                        remux = true
+                        pending = kind
+                        pickFile(video)
+                    }
+                    .setNeutralButton("强制重新编码") { _, _ ->
+                        remux = false
+                        pending = kind
+                        pickFile(video)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+            SoundEngine.FIXENC -> {
+                AlertDialog.Builder(this)
+                    .setTitle(label(kind))
+                    .setMessage("重新编成标准 AAC（M4A），设备放不出来的问题基本都能解决。\n" +
+                        "坏得很彻底的文件会先试一遍不重编的搬音轨。")
+                    .setPositiveButton("开始（先试着搬音轨）") { _, _ ->
+                        remux = true
+                        pending = kind
+                        pickFile(video)
+                    }
+                    .setNeutralButton("只重新编码") { _, _ ->
+                        remux = false
+                        pending = kind
+                        pickFile(video)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+            else -> {
+                AlertDialog.Builder(this)
+                    .setTitle(label(kind))
+                    .setMessage(describe(kind))
+                    .setPositiveButton("选文件开始") { _, _ ->
+                        pending = kind
+                        pickFile(video)
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun describe(kind: String): String = when (kind) {
+        SoundEngine.REPAIR -> "把文件重新封装成标准 M4A，音质不动、速度快；封装坏了也能救。"
+        SoundEngine.FIXFMT -> "不管后缀写的是什么，按真实内容重新识别成标准格式。"
+        SoundEngine.EXTRACT -> "只留音轨，把视频画面扔掉，输出 M4A。"
+        SoundEngine.SEPARATE -> "左右声道相减抽伴奏：人声会被削掉，输出 M4A。\n建议本来就左右分离的立体声文件用。"
+        else -> "选一个文件就开始。"
+    }
+
+    private fun pickFile(video: Boolean) {
         val i = Intent(Intent.ACTION_GET_CONTENT)
         i.type = if (video) "video/*" else "audio/*"
         i.addCategory(Intent.CATEGORY_OPENABLE)
@@ -186,8 +283,8 @@ class SoundActivity : Activity() {
         busy = true
         log("开始：" + label(kind) + " …")
         val ext = if (kind == SoundEngine.MP3) "mp3" else "m4a"
-        val outFile = File(outDir, base + "_" + kind + "." + ext)
-        SoundEngine.run(this, kind, input, outFile, start, end, { line ->
+        val outFile = File(outDir, base + "_" + label(kind) + "." + ext)
+        SoundEngine.run(this, kind, input, outFile, start, end, kbps, remux, { line ->
             if (line.isNotBlank()) main.post { log(line.trim().take(160)) }
         }, { ok, err ->
             main.post {
@@ -207,6 +304,7 @@ class SoundActivity : Activity() {
         SoundEngine.REPAIR -> "音频修复"
         SoundEngine.MP3 -> "转格式"
         SoundEngine.FIXFMT -> "修复错误格式"
+        SoundEngine.TRANSCODE -> "转格式"
         SoundEngine.FIXENC -> "修复编码"
         SoundEngine.EXTRACT -> "提取音频"
         SoundEngine.SEPARATE -> "器乐分离"
