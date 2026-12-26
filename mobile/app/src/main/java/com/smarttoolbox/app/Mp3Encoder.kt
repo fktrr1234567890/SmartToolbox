@@ -9,7 +9,7 @@ import java.io.File
 /**
  * 手机端真正的 MP3 编码：系统没有 MP3 编码器，所以把开源 LAME 编进 apk（native）。
  * 流程：MediaExtractor 取音轨 → MediaCodec 解成 PCM → LAME 编成 MP3。
- * 全程本地跑，不联网、不消耗额度。
+ * 全程本地跑，不联网、不消耗额度。码率由调用方传（128 / 192 / 320）。
  */
 object Mp3Encoder {
 
@@ -22,7 +22,14 @@ object Mp3Encoder {
     private external fun nFlush(h: Long, out: ByteArray): Int
     private external fun nClose(h: Long)
 
-    fun encode(ctx: Context, src: File, dst: File, log: (String) -> Unit, done: (Boolean, String) -> Unit) {
+    fun encode(
+        ctx: Context,
+        src: File,
+        dst: File,
+        kbps: Int = 192,
+        log: (String) -> Unit,
+        done: (Boolean, String) -> Unit
+    ) {
         var ex: MediaExtractor? = null
         var codec: MediaCodec? = null
         var h = 0L
@@ -53,12 +60,12 @@ object Mp3Encoder {
                 done(false, "暂只支持单 / 双声道，这个文件是 " + ch + " 声道")
                 return
             }
-            log("音轨：" + mime + " " + sr + "Hz " + ch + "声道")
+            log("音轨：" + mime + " " + sr + "Hz " + ch + "声道，编成 " + kbps + "k MP3")
             codec = MediaCodec.createDecoderByType(mime)
             codec.configure(fmt, null, null, 0)
             codec.start()
 
-            h = nInit(sr, ch, 192)
+            h = nInit(sr, ch, kbps)
             if (h == 0L) {
                 done(false, "LAME 初始化失败（采样率 " + sr + " 不被支持）")
                 return
