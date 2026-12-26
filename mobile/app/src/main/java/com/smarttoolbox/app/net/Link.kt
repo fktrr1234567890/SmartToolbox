@@ -21,32 +21,26 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * 手机这一头的「一根线」：连上电脑之后全靠它收发。
- *
- * 电脑是服务端，手机是客户端。绑定有两条路，跟电脑端面板里的两种方法对应：
- *   ① 输六位数配对码；② 同一 Wi-Fi 里自动发现（电脑每 3 秒喊一声）。
- * 绑定成功后电脑会给一个 token，存起来，下次连上去直接算已绑定。
- *
- * 传文件、投屏、遥控都走同一条连接，消息格式见 Proto.kt。
  */
 object Link {
 
-    /** 界面挂这个回调收消息：ev 是事件名，d 是附带的数据 */
     interface Watch {
         fun onLink(ev: String, d: JSONObject?)
     }
 
-    const val EV_STATE = "state"        // 连接状态变了
-    const val EV_PAIRED = "paired"      // 绑定成功
-    const val EV_INFO = "info"          // 电脑回了句话（hi/err）
-    const val EV_FILE = "file"          // 收完一个文件
+    const val EV_STATE = "state"
+    const val EV_PAIRED = "paired"
+    const val EV_INFO = "info"
+    const val EV_FILE = "file"
     const val EV_FILE_START = "file_start"
-    const val EV_FRAME = "frame"        // 电脑画面来了一帧
-    const val EV_SCREEN = "screen"      // 投屏开始/结束
-    const val EV_INPUT = "input"        // 谁遥控了谁
+    const val EV_FRAME = "frame"
+    const val EV_SCREEN = "screen"
+    const val EV_INPUT = "input"
 
     private const val PREFS = "link"
     private const val K_IP = "ip"
@@ -60,19 +54,18 @@ object Link {
     var connected = false
         private set
 
-    /** 电脑那边给出的名字，连上之后才有 */
     @Volatile
     var pcName = ""
-    /** 最近一条提示，界面上那行小字就显示它 */
+
     @Volatile
     var lastLine = "还没连上电脑"
-    /** 电脑说它能不能被遥控（没有 xdotool 之类就不行） */
+
     @Volatile
     var remoteOk = false
-    /** 电脑画面最新一帧，投屏页直接拿来画 */
+
     @Volatile
     var pcFrame: Bitmap? = null
-    /** 手机正在往电脑推画面 */
+
     @Volatile
     var casting = false
 
@@ -83,7 +76,6 @@ object Link {
     private val sendLock = Any()
     private var curIp = ""
 
-    // ---------------- 给界面用的小工具 ----------------
     fun watch(w: Watch) {
         if (!watchers.contains(w)) watchers.add(w)
     }
@@ -116,19 +108,19 @@ object Link {
     private fun savedToken(ctx: Context): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(K_TOKEN, "") ?: ""
 
-    /** 接收文件夹：不用申请存储权限也能写，卸载应用一起清 */
+    /** 接收文件夹；顺手把上次没传完的半截文件清掉，不然越堆越多 */
     fun inbox(ctx: Context): File {
         val base = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         val d = File(base, "received")
         if (!d.exists()) d.mkdirs()
+        runCatching {
+            d.listFiles()?.forEach { f ->
+                if (f.name.startsWith(".incoming-") || f.name.endsWith(".part")) f.delete()
+            }
+        }
         return d
     }
 
-    // ---------------- 连 ----------------
-    /**
-     * 连电脑。code 传空就是「我已经绑过了，拿 token 直接进」。
-     * 结果回到主线程。
-     */
     fun connect(ctx: Context, ip: String, code: String?, done: (Boolean, String) -> Unit) {
         val app = ctx.applicationContext
         Thread {
@@ -151,7 +143,6 @@ object Link {
                     .put("token", savedToken(app))
                 write(hello)
 
-                // 电脑先说 hi：告诉我它叫什么、我算不算已绑定
                 val hi = Proto.readHead(ins!!) ?: throw IllegalStateException("电脑没应答")
                 if (hi.optString("t") != "hi") throw IllegalStateException(hi.optString("msg", "对不上话"))
                 pcName = hi.optString("name", "电脑")
@@ -190,7 +181,6 @@ object Link {
         }.start()
     }
 
-    /** 应用一打开就悄悄重连上次那台电脑，失败也不打扰用户 */
     fun autoConnect(ctx: Context) {
         val ip = savedIp(ctx)
         if (ip.isEmpty() || connected) return
@@ -218,7 +208,6 @@ object Link {
         synchronized(sendLock) { Proto.send(o, h, payload) }
     }
 
-    // ---------------- 收 ----------------
     private fun startReader(app: Context) {
         val t = Thread {
             try {
@@ -261,7 +250,6 @@ object Link {
             }
 
             "screen_on" -> {
-                // 电脑要来看手机画面：界面会去申请录屏授权
                 emit(EV_SCREEN, JSONObject().put("on", true).put("who", "pc"))
             }
 
@@ -293,8 +281,7 @@ object Link {
         }
     }
 
-    // ---------------- 文件 ----------------
-    /** 手机发给电脑：先报名字和大小，再一块块塞 */
+    /** 手机发给电脑：先报名字 / 大小 / md5，再一块块塞 */
     fun sendFile(ctx: Context, uri: Uri, done: (Boolean, String) -> Unit) {
         val app = ctx.applicationContext
         Thread {
@@ -304,7 +291,20 @@ object Link {
                 if (!connected) throw IllegalStateException("先连上电脑")
                 val name = displayName(app, uri)
                 val size = sizeOf(app, uri)
-                write(JSONObject().put("t", "file_begin").put("name", name).put("size", size))
+                var sum = ""
+                runCatching {
+                    val md = MessageDigest.getInstance("MD5")
+                    app.contentResolver.openInputStream(uri)?.use { s2 ->
+                        val b2 = ByteArray(256 * 1024)
+                        while (true) {
+                            val n = s2.read(b2)
+                            if (n <= 0) break
+                            md.update(b2, 0, n)
+                        }
+                    }
+                    sum = md.digest().joinToString("") { "%02x".format(it) }
+                }
+                write(JSONObject().put("t", "file_begin").put("name", name).put("size", size).put("md5", sum))
                 val input = app.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("这个文件打不开")
                 input.use { i ->
@@ -356,30 +356,47 @@ object Link {
         return 0L
     }
 
-    /** 电脑发来的文件：落地 → 顺手转成通用格式 */
+    /** 电脑发来的文件：先写 .part，收全 + 校验过再改名；中途插进来的投屏帧消化掉不打断 */
     private fun recvFile(app: Context, h: JSONObject) {
         val name = (h.optString("name").ifBlank { "file" })
             .replace(Regex("[\\\\/:*?\"<>|]"), "_")
         val size = h.optLong("size", 0)
-        var dest = File(inbox(app), name)
+        val md5Want = h.optString("md5").lowercase()
+        val box = inbox(app)
+        var dest = File(box, name)
         var i = 2
         while (dest.exists()) {
-            dest = File(inbox(app), "${dest.nameWithoutExtension}-$i.${Conv.extOf(name)}")
+            dest = File(box, "${dest.nameWithoutExtension}-$i.${Conv.extOf(name)}")
             i++
         }
+        val tmp = File(box, ".incoming-" + dest.name + ".part")
         emit(EV_FILE_START, JSONObject().put("name", name).put("size", size))
         var got = 0L
+        val md = MessageDigest.getInstance("MD5")
         try {
-            FileOutputStream(dest).use { fos ->
+            FileOutputStream(tmp).use { fos ->
                 var left = size
                 while (left > 0) {
-                    // 电脑是一块一块单独封包发的，这里也得按包拆，不能当成一整条流读
-                    val h2 = Proto.readHead(ins!!) ?: break
-                    if (h2.optString("t") != "file_chunk") break
+                    val h2 = Proto.readHead(ins!!) ?: throw IllegalStateException("连接断了")
+                    val t2 = h2.optString("t")
+                    if (t2 == "frame") {
+                        val b = Proto.readPayload(ins!!, h2)
+                        if (b.isNotEmpty()) {
+                            val im = BitmapFactory.decodeByteArray(b, 0, b.size)
+                            if (im != null) {
+                                pcFrame = im
+                                emit(EV_FRAME, null)
+                            }
+                        }
+                        continue
+                    }
+                    if (t2 == "err") throw IllegalStateException(h2.optString("msg", "电脑那边传不了"))
+                    if (t2 != "file_chunk") continue
                     val chunk = Proto.readPayload(ins!!, h2)
                     if (chunk.isEmpty()) break
                     val n = minOf(left, chunk.size.toLong()).toInt()
                     fos.write(chunk, 0, n)
+                    md.update(chunk, 0, n)
                     left -= n
                     got += n
                     if (size > 0 && (got % (512 * 1024)) < Proto.CHUNK) {
@@ -388,9 +405,20 @@ object Link {
                     }
                 }
             }
+            if (size > 0 && got != size) throw IllegalStateException("只收到 $got / $size 字节")
+            if (md5Want.isNotEmpty()) {
+                val mine = md.digest().joinToString("") { "%02x".format(it) }
+                if (mine != md5Want) throw IllegalStateException("内容校验没过，让电脑重发一次")
+            }
         } catch (e: Exception) {
+            runCatching { tmp.delete() }
             line("收一半断了：" + (e.message ?: ""))
-            runCatching { dest.delete() }
+            return
+        }
+        runCatching { if (dest.exists()) dest.delete() }
+        if (!tmp.renameTo(dest)) {
+            runCatching { tmp.delete() }
+            line("落地失败，可能手机空间不够")
             return
         }
 
@@ -405,26 +433,28 @@ object Link {
         )
     }
 
-    /** 让电脑把它接收文件夹里有什么报一遍 */
     fun listPc(ctx: Context) {
         runCatching { write(JSONObject().put("t", "list")) }
     }
 
-    // ---------------- 投屏 ----------------
-    /** 看电脑屏幕：让电脑开始发帧 */
     fun askPcScreen(on: Boolean) {
         runCatching { write(JSONObject().put("t", if (on) "screen_on" else "screen_off")) }
         if (!on) pcFrame = null
         emit(EV_SCREEN, JSONObject().put("on", on).put("who", "pc"))
     }
 
-    /** 手机画面往电脑推（ScreenCast 服务在抓，这里只负责发） */
+    @Volatile
+    private var lastFrameAt = 0L
+
+    /** 手机画面往电脑推（ScreenCast 在抓，这里只负责发）；最多 8 帧/秒，来太快的直接丢 */
     fun pushFrame(jpeg: ByteArray, w: Int, hh: Int) {
         if (!connected) return
+        val now = System.currentTimeMillis()
+        if (now - lastFrameAt < 120) return
+        lastFrameAt = now
         runCatching { write(JSONObject().put("t", "frame").put("w", w).put("h", hh), jpeg) }
     }
 
-    /** 遥控电脑：坐标是 0~1 的比例，电脑自己换算成像素 */
     fun remote(kind: String, nx: Float = 0f, ny: Float = 0f, key: String = "", text: String = "") {
         val h = JSONObject().put("t", "input").put("kind", kind).put("x", nx.toDouble()).put("y", ny.toDouble())
         if (key.isNotEmpty()) h.put("key", key)
@@ -432,13 +462,8 @@ object Link {
         runCatching { write(h) }
     }
 
-    // ---------------- 找设备 ----------------
     data class Found(val name: String, val ip: String, val code: String)
 
-    /**
-     * 同一 Wi-Fi 里找电脑：广播一声 WHO，电脑会回「我叫什么、配对码多少、端口」。
-     * 顺带报一声 HERE，电脑的"附近看到的手机"里就会出现这台机器。
-     */
     fun discover(ctx: Context, waitMs: Int = 1600): List<Found> {
         val found = LinkedHashMap<String, Found>()
         val name = deviceName(ctx)
@@ -465,7 +490,6 @@ object Link {
                 }
                 val txt = String(p.data, 0, p.length)
                 if (!txt.startsWith(Proto.TAG)) continue
-                // 电脑回的是：TAG|电脑名|配对码|端口
                 val parts = txt.split("|")
                 if (parts.size < 4) continue
                 val nm = parts[1]
