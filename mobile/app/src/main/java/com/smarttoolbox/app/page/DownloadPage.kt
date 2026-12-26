@@ -347,66 +347,155 @@ class DownloadPage(private val act: Activity) : FrameLayout(act) {
         return c
     }
 
-    private fun probeUrl(u: String): Probe {
-        val c = conn(u, "HEAD")
-        val code = c.responseCode
-        val type = (c.contentType ?: "").lowercase()
-        var len = c.contentLengthLong
-        var ranges = (c.getHeaderField("Accept-Ranges") ?: "").contains("bytes")
-        val disp = c.getHeaderField("Content-Disposition")
-        if (code >= 400) throw Exception("HTTP " + code + " " + c.responseMessage + "\n地址：" + u)
-        if (len <= 0) {
-            try {
-                val c2 = conn(u, "GET", "bytes=0-0")
-                if (c2.responseCode in 200..299) {
-                    val cr = c2.getHeaderField("Content-Range")
-                    if (cr != null && cr.contains("/")) {
-                        len = cr.substringAfterLast("/").trim().toLongOrNull() ?: len
-                        ranges = true
-                    } else if (c2.contentLengthLong > 0) {
-                        len = c2.contentLengthLong
-                    }
+    private class Resp(val code: Int, val msg: String, val type: String, val len: Long,
+                       val ranges: Boolean, val disp: String?)
+
+    private fun readSome(c: HttpURLConnection, cap: Int = 220): String {
+        return try {
+            val st = if (c.responseCode >= 400) c.errorStream else c.inputStream
+            st?.use { ins ->
+                val b = ByteArray(cap)
+                var n = 0
+                while (n < cap) {
+                    val r = ins.read(b, n, cap - n)
+                    if (r <= 0) break
+                    n += r
                 }
-                c2.disconnect()
-            } catch (e: Exception) {
-            }
+                String(b, 0, n, Charsets.UTF_8).replace(Regex("[\\r\\n\\t]+"), " ")
+            } ?: ""
+        } catch (e: Exception) {
+            ""
         }
-        if (type.contains("text/html") || (len <= 0 && !ranges && u.endsWith("/"))) {
+    }
+
+    /** 很多站不搭理 HEAD（回 405/403），那就用 GET 只要 1 字节，从 Content-Range 里问出真实大小 */
+    private fun peek(u: String): Resp {
+        try {
+            val c = conn(u, "HEAD")
+            val code = c.responseCode
+            if (code < 400) {
+                val r = Resp(code, c.responseMessage ?: "", (c.contentType ?: "").lowercase(),
+                    c.contentLengthLong,
+                    (c.getHeaderField("Accept-Ranges") ?: "").contains("bytes"),
+                    c.getHeaderField("Content-Disposition"))
+                c.disconnect()
+                return r
+            }
+            readSome(c, 120)
             c.disconnect()
+        } catch (e: Exception) {
+        }
+
+        val c = conn(u, "GET", "bytes=0-0")
+        val code = c.responseCode
+        if (code >= 400) {
+            val body = readSome(c)
+            c.disconnect()
+            throw Exception("HTTP " + code + " " + (c.responseMessage ?: "") + "\n地址：" + u +
+                "\n服务器原话：" + body.ifBlank { "(没有内容)" })
+        }
+        var len = c.contentLengthLong
+        var ranges = (c.getHeaderField("Accept-Ranges") ?: "").contains("bytes") || code == 206
+        val cr = c.getHeaderField("Content-Range")
+        if (cr != null && cr.contains("/")) {
+            len = cr.substringAfterLast("/").trim().toLongOrNull() ?: len
+        }
+        val r = Resp(code, c.responseMessage ?: "", (c.contentType ?: "").lowercase(), len, ranges,
+            c.getHeaderField("Content-Disposition"))
+        c.disconnect()
+        return r
+    }
+
+    private val fileExt = Regex("\\.(mp4|m4v|webm|mkv|mov|m3u8|mpd|ts|mp3|m4a|flac|wav|zip|apk|pdf|jpg|jpeg|png|gif)$", RegexOption.IGNORE_CASE)
+
+    private fun probeUrl(u: String): Probe {
+        val r = peek(u)
+        val pathPart = u.substringBefore("?").substringBefore("#")
+        val looksFile = fileExt.containsMatchIn(pathPart)
+        val isHtml = r.type.contains("text/html") || r.type.contains("application/xhtml")
+        if (isHtml) return scanPage(u)
+        if (r.len <= 0 && !looksFile && r.type.isEmpty()) return scanPage(u)
+        if (r.len <= 0 && !looksFile && !r.type.startsWith("video/") && !r.type.startsWith("audio/")) {
             return scanPage(u)
         }
-        val name = fromDisp(disp) ?: u.substringAfterLast("/").substringBefore("?").ifEmpty { "下载文件" }
-        c.disconnect()
+
+        val name = fromDisp(r.disp) ?: pathPart.substringAfterLast("/").ifEmpty { "下载文件" }
+        val kind = when {
+            r.type.startsWith("video/") -> "视频 · " + r.type
+            r.type.startsWith("audio/") -> "音频 · " + r.type
+            r.type.startsWith("image/") -> "图片 · " + r.type
+            r.type.isNotEmpty() -> r.type
+            else -> "类型未知"
+        }
+        val tag = if (r.len > 0) human(r.len) else "大小未知"
         return Probe(
-            name, "文件 · " + (if (type.isEmpty()) "类型未知" else type),
-            listOf(Opt(name + " · " + human(len) + (if (ranges) " · 可多线程" else " · 单线程"), u, len, ranges))
+            name, "直链 · " + kind + " · " + tag,
+            listOf(Opt(name + " · " + tag + (if (r.ranges) " · 可多线程" else " · 单线程"), u, r.len, r.ranges))
         )
     }
 
+    private val vidRe = "\\.(?:mp4|m4v|webm|m3u8|mpd|ts|mp3|m4a)"
+
     private fun scanPage(u: String): Probe {
         val c = conn(u, "GET")
-        if (c.responseCode >= 400) throw Exception("HTTP " + c.responseCode + " " + c.responseMessage)
-        val buf = ByteArray(512 * 1024)
+        c.setRequestProperty("Accept-Encoding", "identity")
+        val code = c.responseCode
+        if (code >= 400) {
+            val body = readSome(c)
+            c.disconnect()
+            throw Exception("HTTP " + code + " " + (c.responseMessage ?: "") + "\n地址：" + u +
+                "\n服务器原话：" + body.ifBlank { "(没有内容)" })
+        }
+        val buf = ByteArray(2 * 1024 * 1024)
         var n = 0
-        c.inputStream.use { ins ->
-            while (n < buf.size) {
-                val r = ins.read(buf, n, buf.size - n)
-                if (r <= 0) break
-                n += r
+        try {
+            c.inputStream.use { ins ->
+                while (n < buf.size) {
+                    val r = ins.read(buf, n, buf.size - n)
+                    if (r <= 0) break
+                    n += r
+                }
             }
+        } catch (e: Exception) {
         }
         c.disconnect()
-        val html = String(buf, 0, n, Charsets.UTF_8)
-        val re = Regex("https?://[^\"'<>\\s]+\\.(?:mp4|m4v|webm|m3u8|mp3|m4a)", RegexOption.IGNORE_CASE)
+
+        var html = String(buf, 0, n, Charsets.UTF_8)
+        html = html.replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
+
+        val origin = runCatching {
+            val x = java.net.URI(u)
+            x.scheme + "://" + x.authority
+        }.getOrNull() ?: ""
+
         val seen = LinkedHashSet<String>()
-        for (m in re.findAll(html)) {
-            seen.add(m.value.replace("\\/", "/"))
+        val pats = listOf(
+            Regex("https?://[^\"'<>\\s]{4,300}?" + vidRe + "(?:\\?[^\"'<>\\s]*)?", RegexOption.IGNORE_CASE),
+            Regex("(?:og:video(?::url|:secure_url)?|twitter:player:stream)[^>]{0,40}content=\"([^\"]{6,400})\"", RegexOption.IGNORE_CASE),
+            Regex("<(?:video|source)[^>]{0,200}?src=\"([^\"]{6,400})\"", RegexOption.IGNORE_CASE),
+            Regex("\"(?:playAddr|play_addr|downloadAddr|playUrl|masterUrl|videoUrl)\"\\s*:\\s*\"(https?[^\"]{6,400})\"", RegexOption.IGNORE_CASE)
+        )
+        for (p in pats) {
+            for (m in p.findAll(html)) {
+                val raw = (m.groupValues.getOrNull(1) ?: m.value).trim()
+                val full = when {
+                    raw.startsWith("http") -> raw
+                    raw.startsWith("//") -> "https:" + raw
+                    raw.startsWith("/") && origin.isNotEmpty() -> origin + raw
+                    else -> continue
+                }
+                seen.add(full)
+                if (seen.size >= 6) break
+            }
             if (seen.size >= 6) break
         }
+
         if (seen.isEmpty()) {
             throw Exception(
-                "这个地址返回的是网页（HTTP 200 · 已读前 " + human(n.toLong()) + "），页里没找到能直接下的视频。\n" +
-                    "B 站 / YouTube / 抖音这类要解析的站，请在电脑端「超级下载」里下（那边用 yt-dlp，能列清晰度）。"
+                "这个地址返回的是网页（HTTP " + code + " · 读了前 " + human(n.toLong()) + "），" +
+                    "页里没找到能直接下的视频地址。\n" +
+                    "B 站 / YouTube / 抖音这类要解析的站，请到电脑端「超级下载」里下，那边用 yt-dlp 能列清晰度。\n" +
+                    "地址：" + u
             )
         }
         val opts = seen.mapIndexed { i, s ->
